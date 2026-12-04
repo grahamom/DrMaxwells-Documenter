@@ -1,0 +1,4 @@
+Workbook / File,Caption,Internal Name,Data Type,Current Value,Current Alias,Domain Type,Allowable Values / Range,Display Format,Referenced By Calculations,Used In Worksheets,Used In Dashboards,Usage Count,Status,Comment
+Executive_Sales_Analytics,Target Profit Margin,[Parameter 1],real,0.20,,range,Min: 0.05 | Max: 0.50 | Step: 0.05,p0.0%,Meets Margin Target,Performance Summary Table; Margin & Cumulative Profit Trend,Executive Commercial Performance,4,Active,Minimum acceptable profit margin threshold highlighted in executive KPI views.
+Executive_Sales_Analytics,Metric Selector,[Parameter 2],string,Sales,Total Revenue ($),list,Sales (Total Revenue ($)); Profit (Net Profit ($)); Margin (Profit Margin (%)); Orders (Order Volume),,Selected KPI Value,Performance Summary Table,Executive Commercial Performance,3,Active,
+Executive_Sales_Analytics,Top N Customers,[Parameter 3],integer,10,,range,Min: 5 | Max: 50 | Step: 5,,,Top Customers Leaderboard,,1,Active,

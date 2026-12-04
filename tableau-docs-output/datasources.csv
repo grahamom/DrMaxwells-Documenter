@@ -1,0 +1,12 @@
+Workbook / File,Data Source,Published,Extract Enabled,Connection Class,Server / File,Database,Schema,Tables,Raw Fields,Calculated Fields,Custom SQL Count,Custom SQL Query,AI SQL Summary
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),No,Yes,textscan,sales_orders.csv,,,sales_orders#csv,11,8,0,,
+Executive_Sales_Analytics,Regional Budget Targets (Custom SQL),No,No,snowflake,finance.eu-west-2.snowflakecomputing.com,ANALYTICS_DW,FINANCE,,2,1,1,"[Regional_Budget_SQL]
+SELECT
+  b.region,
+  b.fiscal_quarter,
+  b.category,
+  SUM(b.target_revenue) AS target_revenue,
+  AVG(b.target_margin_pct) AS target_margin_pct
+FROM ANALYTICS_DW.FINANCE.REGIONAL_BUDGETS b
+WHERE b.fiscal_year = 2025
+GROUP BY 1, 2, 3",

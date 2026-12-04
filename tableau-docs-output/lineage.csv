@@ -1,0 +1,63 @@
+Workbook / File,Source Type,Source Name,Relationship,Target Type,Target Name
+Executive_Sales_Analytics,connection,Snowflake Finance DW,contains,custom_sql,Regional_Budget_SQL
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Order ID
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Order Date
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Region
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Category
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Sub-Category
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Segment
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Customer Name
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Sales
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Profit
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Discount
+Executive_Sales_Analytics,connection,sales_orders,contains,raw_field,Quantity
+Executive_Sales_Analytics,custom_sql,Regional_Budget_SQL,contains,raw_field,Fiscal Quarter
+Executive_Sales_Analytics,custom_sql,Regional_Budget_SQL,contains,raw_field,Target Revenue
+Executive_Sales_Analytics,raw_field,Profit,feeds_calc,calculated_field,Profit Margin %
+Executive_Sales_Analytics,raw_field,Sales,feeds_calc,calculated_field,Profit Margin %
+Executive_Sales_Analytics,raw_field,Sales,feeds_calc,calculated_field,Selected KPI Value
+Executive_Sales_Analytics,raw_field,Profit,feeds_calc,calculated_field,Selected KPI Value
+Executive_Sales_Analytics,calculated_field,Profit Margin %,feeds_calc,calculated_field,Selected KPI Value
+Executive_Sales_Analytics,raw_field,Order ID,feeds_calc,calculated_field,Selected KPI Value
+Executive_Sales_Analytics,parameter,Metric Selector,parameter_input,calculated_field,Selected KPI Value
+Executive_Sales_Analytics,calculated_field,Profit Margin %,feeds_calc,calculated_field,Meets Margin Target
+Executive_Sales_Analytics,parameter,Target Profit Margin,parameter_input,calculated_field,Meets Margin Target
+Executive_Sales_Analytics,raw_field,Sales,feeds_calc,calculated_field,Regional Revenue Share
+Executive_Sales_Analytics,raw_field,Customer Name,feeds_calc,calculated_field,Customer Lifetime Spend
+Executive_Sales_Analytics,raw_field,Sales,feeds_calc,calculated_field,Customer Lifetime Spend
+Executive_Sales_Analytics,raw_field,Profit,feeds_calc,calculated_field,Running Profit Total
+Executive_Sales_Analytics,calculated_field,Profit Margin %,feeds_calc,calculated_field,MoM Margin Variance
+Executive_Sales_Analytics,raw_field,Discount,feeds_calc,calculated_field,Legacy Discount Tier (Unused)
+Executive_Sales_Analytics,raw_field,Target Revenue,feeds_calc,calculated_field,Budget Attainment %
+Executive_Sales_Analytics,raw_field,Region,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,raw_field,Category,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,raw_field,Sub-Category,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,raw_field,Segment,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,raw_field,Order Date,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,calculated_field,Profit Margin %,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,calculated_field,Selected KPI Value,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,calculated_field,Meets Margin Target,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,calculated_field,Budget Attainment %,visualizes,worksheet,Performance Summary Table
+Executive_Sales_Analytics,parameter,Target Profit Margin,parameter_input,worksheet,Performance Summary Table
+Executive_Sales_Analytics,parameter,Metric Selector,parameter_input,worksheet,Performance Summary Table
+Executive_Sales_Analytics,raw_field,Order Date,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,raw_field,Region,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,raw_field,Category,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,raw_field,Segment,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,raw_field,Sales,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,raw_field,Profit,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,calculated_field,Profit Margin %,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,calculated_field,Meets Margin Target,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,calculated_field,Regional Revenue Share,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,calculated_field,Running Profit Total,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,calculated_field,MoM Margin Variance,visualizes,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,parameter,Target Profit Margin,parameter_input,worksheet,Margin & Cumulative Profit Trend
+Executive_Sales_Analytics,raw_field,Customer Name,visualizes,worksheet,Top Customers Leaderboard
+Executive_Sales_Analytics,raw_field,Region,visualizes,worksheet,Top Customers Leaderboard
+Executive_Sales_Analytics,calculated_field,Customer Lifetime Spend,visualizes,worksheet,Top Customers Leaderboard
+Executive_Sales_Analytics,parameter,Top N Customers,parameter_input,worksheet,Top Customers Leaderboard
+Executive_Sales_Analytics,worksheet,Performance Summary Table,embeds,dashboard,Executive Commercial Performance
+Executive_Sales_Analytics,worksheet,Top Customers Leaderboard,embeds,dashboard,Executive Commercial Performance
+Executive_Sales_Analytics,worksheet,Margin & Cumulative Profit Trend,embeds,dashboard,Executive Commercial Performance
+Executive_Sales_Analytics,parameter,Target Profit Margin,parameter_input,dashboard,Executive Commercial Performance
+Executive_Sales_Analytics,parameter,Metric Selector,parameter_input,dashboard,Executive Commercial Performance

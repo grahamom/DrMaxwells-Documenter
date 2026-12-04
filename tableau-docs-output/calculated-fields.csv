@@ -1,0 +1,20 @@
+Workbook / File,Data Source,Caption,Internal Name,Data Type,Role,Default Aggregation,Readable Formula,Raw Formula,LOD Expression,Table Calculation,Folder,Hidden,Referenced Fields,Referenced Parameters,Used In Worksheets,Used In Dashboards,Usage Count,Status,Comment,AI Summary
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Profit Margin %,[Calculation_1001],real,measure,Default,"SUM([Profit]) / NULLIF(SUM([Sales]), 0)","SUM([profit]) / NULLIF(SUM([sales]), 0)",No,No,,No,Profit; Sales,,Performance Summary Table; Margin & Cumulative Profit Trend,Executive Commercial Performance,2,Active,Aggregated net profit divided by gross sales with zero-division protection.,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Selected KPI Value,[Calculation_1002],real,measure,Default,"CASE [Parameters].[Metric Selector]
+WHEN ""Sales"" THEN SUM([Sales])
+WHEN ""Profit"" THEN SUM([Profit])
+WHEN ""Margin"" THEN [Profit Margin %]
+WHEN ""Orders"" THEN COUNTD([Order ID])
+END","CASE [Parameters].[Parameter 2]
+WHEN ""Sales"" THEN SUM([sales])
+WHEN ""Profit"" THEN SUM([profit])
+WHEN ""Margin"" THEN [Calculation_1001]
+WHEN ""Orders"" THEN COUNTD([order_id])
+END",No,No,,No,Sales; Profit; Profit Margin %; Order ID,Metric Selector,Performance Summary Table,Executive Commercial Performance,1,Active,,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Meets Margin Target,[Calculation_1003],string,dimension,Default,"IF [Profit Margin %] >= [Parameters].[Target Profit Margin] THEN ""Above Target"" ELSE ""Below Target"" END","IF [Calculation_1001] >= [Parameters].[Parameter 1] THEN ""Above Target"" ELSE ""Below Target"" END",No,No,,No,Profit Margin %,Target Profit Margin,Performance Summary Table; Margin & Cumulative Profit Trend,Executive Commercial Performance,2,Active,,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Regional Revenue Share,[Calculation_1004],real,measure,Default,SUM([Sales]) / SUM({FIXED : SUM([Sales])}),SUM([sales]) / SUM({FIXED : SUM([sales])}),FIXED,No,,No,Sales,,Margin & Cumulative Profit Trend,Executive Commercial Performance,1,Active,,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Customer Lifetime Spend,[Calculation_1005],real,measure,Default,{FIXED [Customer Name] : SUM([Sales])},{FIXED [customer_name] : SUM([sales])},FIXED,No,,No,Customer Name; Sales,,Top Customers Leaderboard,Executive Commercial Performance,1,Active,,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Running Profit Total,[Calculation_1006],real,measure,Default,RUNNING_SUM(SUM([Profit])),RUNNING_SUM(SUM([profit])),No,Yes,,No,Profit,,Margin & Cumulative Profit Trend,Executive Commercial Performance,1,Active,,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),MoM Margin Variance,[Calculation_1007],real,measure,Default,"[Profit Margin %] - LOOKUP([Profit Margin %], -1)","[Calculation_1001] - LOOKUP([Calculation_1001], -1)",No,Yes,,No,Profit Margin %,,Margin & Cumulative Profit Trend,Executive Commercial Performance,1,Active,,
+Executive_Sales_Analytics,Retail Orders (Embedded CSV),Legacy Discount Tier (Unused),[Calculation_1008],string,dimension,Default,"IF [Discount] > 0.2 THEN ""Heavy"" ELSE ""Standard"" END","IF [discount] > 0.2 THEN ""Heavy"" ELSE ""Standard"" END",No,No,,No,Discount,,,,0,Unused,,
+Executive_Sales_Analytics,Regional Budget Targets (Custom SQL),Budget Attainment %,[Calculation_2001],real,measure,Default,"SUM([federated.orders_embedded].[Sales]) / NULLIF(SUM([Target Revenue]), 0)","SUM([federated.orders_embedded].[sales]) / NULLIF(SUM([target_revenue]), 0)",No,No,,No,sales; Target Revenue,,Performance Summary Table,Executive Commercial Performance,1,Active,,

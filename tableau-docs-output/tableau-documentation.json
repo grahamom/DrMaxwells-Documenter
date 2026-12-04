@@ -1,0 +1,1930 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-02T17:39:57.625Z",
+  "generatedBy": "Tableau Documenter CLI",
+  "summary": {
+    "totalFiles": 1,
+    "totalDataSources": 2,
+    "totalConnections": 2,
+    "totalCustomSqls": 1,
+    "totalRawFields": 13,
+    "totalCalculatedFields": 9,
+    "unusedCalculatedFields": 1,
+    "totalParameters": 3,
+    "unusedParameters": 0,
+    "totalWorksheets": 3,
+    "totalDashboards": 1,
+    "totalLineageEdges": 62
+  },
+  "documents": [
+    {
+      "id": "wb_cqytni",
+      "fileName": "Executive_Sales_Analytics.twbx",
+      "fileFormat": "twbx",
+      "workbookName": "Executive_Sales_Analytics",
+      "tableauVersion": "18.1",
+      "sourcePlatform": "win",
+      "parsedAt": "2026-12-02T17:39:57.623Z",
+      "fileSizeBytes": 4138,
+      "datasources": [
+        {
+          "id": "ds_16w7pod",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "internalName": "federated.orders_embedded",
+          "caption": "Retail Orders (Embedded CSV)",
+          "hasExtract": true,
+          "isPublished": false,
+          "publishedName": "",
+          "connections": [
+            {
+              "id": "conn_1g5u7vo",
+              "name": "sales_orders",
+              "caption": "sales_orders",
+              "connectionClass": "textscan",
+              "server": "",
+              "dbname": "",
+              "schema": "",
+              "warehouse": "",
+              "port": "",
+              "username": "",
+              "filename": "sales_orders.csv",
+              "authentication": "",
+              "isPublished": false
+            }
+          ],
+          "tables": [
+            "sales_orders#csv"
+          ],
+          "customSqls": [],
+          "rawFieldCount": 11,
+          "calculatedFieldCount": 8
+        },
+        {
+          "id": "ds_1vzf970",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "internalName": "federated.finance_sql",
+          "caption": "Regional Budget Targets (Custom SQL)",
+          "hasExtract": false,
+          "isPublished": false,
+          "publishedName": "",
+          "connections": [
+            {
+              "id": "conn_8hi1hr",
+              "name": "Snowflake Finance DW",
+              "caption": "Snowflake Finance DW",
+              "connectionClass": "snowflake",
+              "server": "finance.eu-west-2.snowflakecomputing.com",
+              "dbname": "ANALYTICS_DW",
+              "schema": "FINANCE",
+              "warehouse": "BI_WH",
+              "port": "",
+              "username": "",
+              "filename": "",
+              "authentication": "Username Password",
+              "isPublished": false
+            }
+          ],
+          "tables": [],
+          "customSqls": [
+            {
+              "id": "sql_t8mm22",
+              "workbookName": "Executive_Sales_Analytics",
+              "datasourceName": "Regional Budget Targets (Custom SQL)",
+              "connectionName": "snowflake.fin",
+              "name": "Regional_Budget_SQL",
+              "sql": "SELECT\n  b.region,\n  b.fiscal_quarter,\n  b.category,\n  SUM(b.target_revenue) AS target_revenue,\n  AVG(b.target_margin_pct) AS target_margin_pct\nFROM ANALYTICS_DW.FINANCE.REGIONAL_BUDGETS b\nWHERE b.fiscal_year = 2025\nGROUP BY 1, 2, 3"
+            }
+          ],
+          "rawFieldCount": 2,
+          "calculatedFieldCount": 1
+        }
+      ],
+      "rawFields": [
+        {
+          "id": "raw_kenmj0",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[order_id]",
+          "caption": "Order ID",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [],
+          "usedInCalculatedFields": [
+            "Selected KPI Value"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "raw_d3lf13",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[order_date]",
+          "caption": "Order Date",
+          "datatype": "date",
+          "role": "dimension",
+          "semanticType": "ordinal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInCalculatedFields": [],
+          "usageCount": 2,
+          "isUnused": false
+        },
+        {
+          "id": "raw_jq1kyk",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[region]",
+          "caption": "Region",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend",
+            "Top Customers Leaderboard"
+          ],
+          "usedInCalculatedFields": [],
+          "usageCount": 3,
+          "isUnused": false
+        },
+        {
+          "id": "raw_6p7b00",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[category]",
+          "caption": "Category",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInCalculatedFields": [],
+          "usageCount": 2,
+          "isUnused": false
+        },
+        {
+          "id": "raw_4aa9m5",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[sub_category]",
+          "caption": "Sub-Category",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Performance Summary Table"
+          ],
+          "usedInCalculatedFields": [],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "raw_1ig92qd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[segment]",
+          "caption": "Segment",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInCalculatedFields": [],
+          "usageCount": 2,
+          "isUnused": false
+        },
+        {
+          "id": "raw_97k2g8",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[customer_name]",
+          "caption": "Customer Name",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Top Customers Leaderboard"
+          ],
+          "usedInCalculatedFields": [
+            "Customer Lifetime Spend"
+          ],
+          "usageCount": 2,
+          "isUnused": false
+        },
+        {
+          "id": "raw_1mmgt3m",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[sales]",
+          "caption": "Sales",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInCalculatedFields": [
+            "Profit Margin %",
+            "Selected KPI Value",
+            "Regional Revenue Share",
+            "Customer Lifetime Spend"
+          ],
+          "usageCount": 5,
+          "isUnused": false
+        },
+        {
+          "id": "raw_1a87hwy",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[profit]",
+          "caption": "Profit",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInCalculatedFields": [
+            "Profit Margin %",
+            "Selected KPI Value",
+            "Running Profit Total"
+          ],
+          "usageCount": 4,
+          "isUnused": false
+        },
+        {
+          "id": "raw_t44ue5",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[discount]",
+          "caption": "Discount",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [],
+          "usedInCalculatedFields": [
+            "Legacy Discount Tier (Unused)"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "raw_15g4ze3",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[quantity]",
+          "caption": "Quantity",
+          "datatype": "integer",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "remoteName": "",
+          "parentTable": "sales_orders#csv",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [],
+          "usedInCalculatedFields": [],
+          "usageCount": 0,
+          "isUnused": true
+        },
+        {
+          "id": "raw_1xli5hg",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_1vzf970",
+          "datasourceName": "Regional Budget Targets (Custom SQL)",
+          "internalName": "[fiscal_quarter]",
+          "caption": "Fiscal Quarter",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "remoteName": "",
+          "parentTable": "",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [],
+          "usedInCalculatedFields": [],
+          "usageCount": 0,
+          "isUnused": true
+        },
+        {
+          "id": "raw_hipztd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_1vzf970",
+          "datasourceName": "Regional Budget Targets (Custom SQL)",
+          "internalName": "[target_revenue]",
+          "caption": "Target Revenue",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "remoteName": "",
+          "parentTable": "",
+          "hidden": false,
+          "aggregation": "",
+          "folder": "",
+          "comment": "",
+          "usedInWorksheets": [],
+          "usedInCalculatedFields": [
+            "Budget Attainment %"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        }
+      ],
+      "calculatedFields": [
+        {
+          "id": "calc_8tjqv8",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1001]",
+          "caption": "Profit Margin %",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "SUM([profit]) / NULLIF(SUM([sales]), 0)",
+          "formulaReadable": "SUM([Profit]) / NULLIF(SUM([Sales]), 0)",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "Aggregated net profit divided by gross sales with zero-division protection.",
+          "referencedFields": [
+            "Profit",
+            "Sales"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 2,
+          "isUnused": false
+        },
+        {
+          "id": "calc_8taadb",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1002]",
+          "caption": "Selected KPI Value",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "CASE [Parameters].[Parameter 2]\nWHEN \"Sales\" THEN SUM([sales])\nWHEN \"Profit\" THEN SUM([profit])\nWHEN \"Margin\" THEN [Calculation_1001]\nWHEN \"Orders\" THEN COUNTD([order_id])\nEND",
+          "formulaReadable": "CASE [Parameters].[Metric Selector]\nWHEN \"Sales\" THEN SUM([Sales])\nWHEN \"Profit\" THEN SUM([Profit])\nWHEN \"Margin\" THEN [Profit Margin %]\nWHEN \"Orders\" THEN COUNTD([Order ID])\nEND",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Sales",
+            "Profit",
+            "Profit Margin %",
+            "Order ID"
+          ],
+          "referencedParameters": [
+            "Metric Selector"
+          ],
+          "usedInWorksheets": [
+            "Performance Summary Table"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "calc_1r75c82",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1003]",
+          "caption": "Meets Margin Target",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "defaultAggregation": "Default",
+          "formulaRaw": "IF [Calculation_1001] >= [Parameters].[Parameter 1] THEN \"Above Target\" ELSE \"Below Target\" END",
+          "formulaReadable": "IF [Profit Margin %] >= [Parameters].[Target Profit Margin] THEN \"Above Target\" ELSE \"Below Target\" END",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Profit Margin %"
+          ],
+          "referencedParameters": [
+            "Target Profit Margin"
+          ],
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 2,
+          "isUnused": false
+        },
+        {
+          "id": "calc_9xttqt",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1004]",
+          "caption": "Regional Revenue Share",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "SUM([sales]) / SUM({FIXED : SUM([sales])})",
+          "formulaReadable": "SUM([Sales]) / SUM({FIXED : SUM([Sales])})",
+          "calculationClass": "tableau",
+          "hasLod": true,
+          "lodType": "FIXED",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Sales"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "calc_8tykgw",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1005]",
+          "caption": "Customer Lifetime Spend",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "{FIXED [customer_name] : SUM([sales])}",
+          "formulaReadable": "{FIXED [Customer Name] : SUM([Sales])}",
+          "calculationClass": "tableau",
+          "hasLod": true,
+          "lodType": "FIXED",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Customer Name",
+            "Sales"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [
+            "Top Customers Leaderboard"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "calc_1q3iljv",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1006]",
+          "caption": "Running Profit Total",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "RUNNING_SUM(SUM([profit]))",
+          "formulaReadable": "RUNNING_SUM(SUM([Profit]))",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": true,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Profit"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "calc_1r7k5tq",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1007]",
+          "caption": "MoM Margin Variance",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "[Calculation_1001] - LOOKUP([Calculation_1001], -1)",
+          "formulaReadable": "[Profit Margin %] - LOOKUP([Profit Margin %], -1)",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": true,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Profit Margin %"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        },
+        {
+          "id": "calc_1r6h24h",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_16w7pod",
+          "datasourceName": "Retail Orders (Embedded CSV)",
+          "internalName": "[Calculation_1008]",
+          "caption": "Legacy Discount Tier (Unused)",
+          "datatype": "string",
+          "role": "dimension",
+          "semanticType": "nominal",
+          "defaultAggregation": "Default",
+          "formulaRaw": "IF [discount] > 0.2 THEN \"Heavy\" ELSE \"Standard\" END",
+          "formulaReadable": "IF [Discount] > 0.2 THEN \"Heavy\" ELSE \"Standard\" END",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "Discount"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [],
+          "usedInDashboards": [],
+          "usageCount": 0,
+          "isUnused": true
+        },
+        {
+          "id": "calc_1u1a6li",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceId": "ds_1vzf970",
+          "datasourceName": "Regional Budget Targets (Custom SQL)",
+          "internalName": "[Calculation_2001]",
+          "caption": "Budget Attainment %",
+          "datatype": "real",
+          "role": "measure",
+          "semanticType": "quantitative",
+          "defaultAggregation": "Default",
+          "formulaRaw": "SUM([federated.orders_embedded].[sales]) / NULLIF(SUM([target_revenue]), 0)",
+          "formulaReadable": "SUM([federated.orders_embedded].[Sales]) / NULLIF(SUM([Target Revenue]), 0)",
+          "calculationClass": "tableau",
+          "hasLod": false,
+          "lodType": "",
+          "hasTableCalc": false,
+          "hidden": false,
+          "folder": "",
+          "comment": "",
+          "referencedFields": [
+            "sales",
+            "Target Revenue"
+          ],
+          "referencedParameters": [],
+          "usedInWorksheets": [
+            "Performance Summary Table"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 1,
+          "isUnused": false
+        }
+      ],
+      "parameters": [
+        {
+          "id": "param_smd1p5",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "internalName": "[Parameter 1]",
+          "caption": "Target Profit Margin",
+          "datatype": "real",
+          "role": "measure",
+          "currentValue": "0.20",
+          "currentAlias": "",
+          "domainType": "range",
+          "allowableValues": [],
+          "rangeMin": "0.05",
+          "rangeMax": "0.50",
+          "rangeStep": "0.05",
+          "displayFormat": "p0.0%",
+          "comment": "Minimum acceptable profit margin threshold highlighted in executive KPI views.",
+          "referencedByCalcs": [
+            "Meets Margin Target"
+          ],
+          "usedInWorksheets": [
+            "Performance Summary Table",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 4,
+          "isUnused": false
+        },
+        {
+          "id": "param_sm9w76",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "internalName": "[Parameter 2]",
+          "caption": "Metric Selector",
+          "datatype": "string",
+          "role": "measure",
+          "currentValue": "Sales",
+          "currentAlias": "Total Revenue ($)",
+          "domainType": "list",
+          "allowableValues": [
+            {
+              "value": "Sales",
+              "alias": "Total Revenue ($)"
+            },
+            {
+              "value": "Profit",
+              "alias": "Net Profit ($)"
+            },
+            {
+              "value": "Margin",
+              "alias": "Profit Margin (%)"
+            },
+            {
+              "value": "Orders",
+              "alias": "Order Volume"
+            }
+          ],
+          "rangeMin": "",
+          "rangeMax": "",
+          "rangeStep": "",
+          "displayFormat": "",
+          "comment": "",
+          "referencedByCalcs": [
+            "Selected KPI Value"
+          ],
+          "usedInWorksheets": [
+            "Performance Summary Table"
+          ],
+          "usedInDashboards": [
+            "Executive Commercial Performance"
+          ],
+          "usageCount": 3,
+          "isUnused": false
+        },
+        {
+          "id": "param_9qxrj3",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "internalName": "[Parameter 3]",
+          "caption": "Top N Customers",
+          "datatype": "integer",
+          "role": "measure",
+          "currentValue": "10",
+          "currentAlias": "",
+          "domainType": "range",
+          "allowableValues": [],
+          "rangeMin": "5",
+          "rangeMax": "50",
+          "rangeStep": "5",
+          "displayFormat": "",
+          "comment": "",
+          "referencedByCalcs": [],
+          "usedInWorksheets": [
+            "Top Customers Leaderboard"
+          ],
+          "usedInDashboards": [],
+          "usageCount": 1,
+          "isUnused": false
+        }
+      ],
+      "worksheets": [
+        {
+          "id": "ws_11uvdpd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "name": "Performance Summary Table",
+          "title": "Performance Summary Table",
+          "datasourcesUsed": [
+            "Retail Orders (Embedded CSV)",
+            "Regional Budget Targets (Custom SQL)"
+          ],
+          "fieldsUsed": [
+            "federated.orders_embedded::[region]",
+            "federated.orders_embedded::[category]",
+            "federated.orders_embedded::[sub_category]",
+            "federated.orders_embedded::[segment]",
+            "federated.orders_embedded::[order_date]",
+            "federated.orders_embedded::[Calculation_1001]",
+            "federated.orders_embedded::[Calculation_1002]",
+            "federated.orders_embedded::[Calculation_1003]",
+            "federated.finance_sql::[Calculation_2001]"
+          ],
+          "parametersUsed": [
+            "[Parameter 1]",
+            "[Parameter 2]"
+          ],
+          "dashboards": [
+            "Executive Commercial Performance"
+          ]
+        },
+        {
+          "id": "ws_171nr5t",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "name": "Margin & Cumulative Profit Trend",
+          "title": "Margin & Cumulative Profit Trend",
+          "datasourcesUsed": [
+            "Retail Orders (Embedded CSV)"
+          ],
+          "fieldsUsed": [
+            "federated.orders_embedded::[order_date]",
+            "federated.orders_embedded::[region]",
+            "federated.orders_embedded::[category]",
+            "federated.orders_embedded::[segment]",
+            "federated.orders_embedded::[sales]",
+            "federated.orders_embedded::[profit]",
+            "federated.orders_embedded::[Calculation_1001]",
+            "federated.orders_embedded::[Calculation_1003]",
+            "federated.orders_embedded::[Calculation_1004]",
+            "federated.orders_embedded::[Calculation_1006]",
+            "federated.orders_embedded::[Calculation_1007]"
+          ],
+          "parametersUsed": [
+            "[Parameter 1]"
+          ],
+          "dashboards": [
+            "Executive Commercial Performance"
+          ]
+        },
+        {
+          "id": "ws_zn24m",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "name": "Top Customers Leaderboard",
+          "title": "Top Customers Leaderboard",
+          "datasourcesUsed": [
+            "Retail Orders (Embedded CSV)"
+          ],
+          "fieldsUsed": [
+            "federated.orders_embedded::[customer_name]",
+            "federated.orders_embedded::[region]",
+            "federated.orders_embedded::[Calculation_1005]"
+          ],
+          "parametersUsed": [
+            "[Parameter 3]"
+          ],
+          "dashboards": [
+            "Executive Commercial Performance"
+          ]
+        }
+      ],
+      "dashboards": [
+        {
+          "id": "db_n9jihv",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "name": "Executive Commercial Performance",
+          "title": "Executive Commercial Performance",
+          "worksheetsUsed": [
+            "Performance Summary Table",
+            "Top Customers Leaderboard",
+            "Margin & Cumulative Profit Trend"
+          ],
+          "parametersUsed": [
+            "[Parameter 1]",
+            "[Parameter 2]"
+          ]
+        }
+      ],
+      "customSqls": [
+        {
+          "id": "sql_t8mm22",
+          "workbookName": "Executive_Sales_Analytics",
+          "datasourceName": "Regional Budget Targets (Custom SQL)",
+          "connectionName": "snowflake.fin",
+          "name": "Regional_Budget_SQL",
+          "sql": "SELECT\n  b.region,\n  b.fiscal_quarter,\n  b.category,\n  SUM(b.target_revenue) AS target_revenue,\n  AVG(b.target_margin_pct) AS target_margin_pct\nFROM ANALYTICS_DW.FINANCE.REGIONAL_BUDGETS b\nWHERE b.fiscal_year = 2025\nGROUP BY 1, 2, 3"
+        }
+      ],
+      "lineageNodes": [
+        {
+          "id": "conn_1g5u7vo",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "connection",
+          "label": "sales_orders",
+          "sublabel": "textscan · sales_orders.csv",
+          "metadata": {
+            "class": "textscan",
+            "server": "",
+            "dbname": "",
+            "schema": "",
+            "datasource": "Retail Orders (Embedded CSV)"
+          }
+        },
+        {
+          "id": "conn_8hi1hr",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "connection",
+          "label": "Snowflake Finance DW",
+          "sublabel": "snowflake · finance.eu-west-2.snowflakecomputing.com",
+          "metadata": {
+            "class": "snowflake",
+            "server": "finance.eu-west-2.snowflakecomputing.com",
+            "dbname": "ANALYTICS_DW",
+            "schema": "FINANCE",
+            "datasource": "Regional Budget Targets (Custom SQL)"
+          }
+        },
+        {
+          "id": "sql_t8mm22",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "custom_sql",
+          "label": "Regional_Budget_SQL",
+          "sublabel": "Regional Budget Targets (Custom SQL) · Custom SQL",
+          "metadata": {
+            "datasource": "Regional Budget Targets (Custom SQL)",
+            "sqlPreview": "SELECT\n  b.region,\n  b.fiscal_quarter,\n  b.category,\n  SUM(b.target_revenue) AS target_revenue,\n  AVG(b.target_margin_pct) AS target_margin_pct\nFROM ANALYTICS_DW.FINANCE.REGIONAL_BUDGETS b\nWHERE b.fiscal_year = 2025\nGROU"
+          }
+        },
+        {
+          "id": "raw_kenmj0",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Order ID",
+          "sublabel": "Retail Orders (Embedded CSV) · string",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_d3lf13",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Order Date",
+          "sublabel": "Retail Orders (Embedded CSV) · date",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "date",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_jq1kyk",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Region",
+          "sublabel": "Retail Orders (Embedded CSV) · string",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_6p7b00",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Category",
+          "sublabel": "Retail Orders (Embedded CSV) · string",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_4aa9m5",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Sub-Category",
+          "sublabel": "Retail Orders (Embedded CSV) · string",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_1ig92qd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Segment",
+          "sublabel": "Retail Orders (Embedded CSV) · string",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_97k2g8",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Customer Name",
+          "sublabel": "Retail Orders (Embedded CSV) · string",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_1mmgt3m",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Sales",
+          "sublabel": "Retail Orders (Embedded CSV) · real",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_1a87hwy",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Profit",
+          "sublabel": "Retail Orders (Embedded CSV) · real",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_t44ue5",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Discount",
+          "sublabel": "Retail Orders (Embedded CSV) · real",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_15g4ze3",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Quantity",
+          "sublabel": "Retail Orders (Embedded CSV) · integer",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "integer",
+            "role": "measure",
+            "table": "sales_orders#csv",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_1xli5hg",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Fiscal Quarter",
+          "sublabel": "Regional Budget Targets (Custom SQL) · string",
+          "metadata": {
+            "datasource": "Regional Budget Targets (Custom SQL)",
+            "datatype": "string",
+            "role": "dimension",
+            "table": "",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "raw_hipztd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "raw_field",
+          "label": "Target Revenue",
+          "sublabel": "Regional Budget Targets (Custom SQL) · real",
+          "metadata": {
+            "datasource": "Regional Budget Targets (Custom SQL)",
+            "datatype": "real",
+            "role": "measure",
+            "table": "",
+            "remoteName": ""
+          }
+        },
+        {
+          "id": "calc_8tjqv8",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Profit Margin %",
+          "sublabel": "Retail Orders (Embedded CSV) · measure",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "SUM([Profit]) / NULLIF(SUM([Sales]), 0)",
+            "hasLod": false,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "calc_8taadb",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Selected KPI Value",
+          "sublabel": "Retail Orders (Embedded CSV) · measure",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "CASE [Parameters].[Metric Selector]\nWHEN \"Sales\" THEN SUM([Sales])\nWHEN \"Profit\" THEN SUM([Profit])\nWHEN \"Margin\" THEN [Profit Margin %]\nWHEN \"Orders\" THEN COUNTD([Order ID])\nEND",
+            "hasLod": false,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "calc_1r75c82",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Meets Margin Target",
+          "sublabel": "Retail Orders (Embedded CSV) · dimension",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "formula": "IF [Profit Margin %] >= [Parameters].[Target Profit Margin] THEN \"Above Target\" ELSE \"Below Target\" END",
+            "hasLod": false,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "calc_9xttqt",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Regional Revenue Share",
+          "sublabel": "Retail Orders (Embedded CSV) · measure",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "SUM([Sales]) / SUM({FIXED : SUM([Sales])})",
+            "hasLod": true,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "calc_8tykgw",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Customer Lifetime Spend",
+          "sublabel": "Retail Orders (Embedded CSV) · measure",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "{FIXED [Customer Name] : SUM([Sales])}",
+            "hasLod": true,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "calc_1q3iljv",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Running Profit Total",
+          "sublabel": "Retail Orders (Embedded CSV) · measure",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "RUNNING_SUM(SUM([Profit]))",
+            "hasLod": false,
+            "hasTableCalc": true
+          }
+        },
+        {
+          "id": "calc_1r7k5tq",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "MoM Margin Variance",
+          "sublabel": "Retail Orders (Embedded CSV) · measure",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "[Profit Margin %] - LOOKUP([Profit Margin %], -1)",
+            "hasLod": false,
+            "hasTableCalc": true
+          }
+        },
+        {
+          "id": "calc_1r6h24h",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Legacy Discount Tier (Unused)",
+          "sublabel": "Retail Orders (Embedded CSV) · dimension",
+          "metadata": {
+            "datasource": "Retail Orders (Embedded CSV)",
+            "datatype": "string",
+            "role": "dimension",
+            "formula": "IF [Discount] > 0.2 THEN \"Heavy\" ELSE \"Standard\" END",
+            "hasLod": false,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "calc_1u1a6li",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "calculated_field",
+          "label": "Budget Attainment %",
+          "sublabel": "Regional Budget Targets (Custom SQL) · measure",
+          "metadata": {
+            "datasource": "Regional Budget Targets (Custom SQL)",
+            "datatype": "real",
+            "role": "measure",
+            "formula": "SUM([federated.orders_embedded].[Sales]) / NULLIF(SUM([Target Revenue]), 0)",
+            "hasLod": false,
+            "hasTableCalc": false
+          }
+        },
+        {
+          "id": "param_smd1p5",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "parameter",
+          "label": "Target Profit Margin",
+          "sublabel": "Parameter · real (range)",
+          "metadata": {
+            "datatype": "real",
+            "currentValue": "0.20",
+            "domainType": "range"
+          }
+        },
+        {
+          "id": "param_sm9w76",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "parameter",
+          "label": "Metric Selector",
+          "sublabel": "Parameter · string (list)",
+          "metadata": {
+            "datatype": "string",
+            "currentValue": "Sales",
+            "domainType": "list"
+          }
+        },
+        {
+          "id": "param_9qxrj3",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "parameter",
+          "label": "Top N Customers",
+          "sublabel": "Parameter · integer (range)",
+          "metadata": {
+            "datatype": "integer",
+            "currentValue": "10",
+            "domainType": "range"
+          }
+        },
+        {
+          "id": "ws_11uvdpd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "worksheet",
+          "label": "Performance Summary Table",
+          "sublabel": "Retail Orders (Embedded CSV), Regional Budget Targets (Custom SQL)",
+          "metadata": {
+            "datasources": "Retail Orders (Embedded CSV), Regional Budget Targets (Custom SQL)",
+            "fieldCount": 9,
+            "dashboards": "Executive Commercial Performance"
+          }
+        },
+        {
+          "id": "ws_171nr5t",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "worksheet",
+          "label": "Margin & Cumulative Profit Trend",
+          "sublabel": "Retail Orders (Embedded CSV)",
+          "metadata": {
+            "datasources": "Retail Orders (Embedded CSV)",
+            "fieldCount": 11,
+            "dashboards": "Executive Commercial Performance"
+          }
+        },
+        {
+          "id": "ws_zn24m",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "worksheet",
+          "label": "Top Customers Leaderboard",
+          "sublabel": "Retail Orders (Embedded CSV)",
+          "metadata": {
+            "datasources": "Retail Orders (Embedded CSV)",
+            "fieldCount": 3,
+            "dashboards": "Executive Commercial Performance"
+          }
+        },
+        {
+          "id": "db_n9jihv",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "type": "dashboard",
+          "label": "Executive Commercial Performance",
+          "sublabel": "3 worksheets",
+          "metadata": {
+            "worksheets": "Performance Summary Table, Top Customers Leaderboard, Margin & Cumulative Profit Trend"
+          }
+        }
+      ],
+      "lineageEdges": [
+        {
+          "id": "edge_4fayxa",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_8hi1hr",
+          "targetId": "sql_t8mm22",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_wqyr55",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_kenmj0",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_1k5gemd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_d3lf13",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_1mzl3w3",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_jq1kyk",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_wdrhql",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_6p7b00",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_5o4wi9",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_4aa9m5",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_cn2s15",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_1ig92qd",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_1q21ex4",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_97k2g8",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_11rmse",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_1mmgt3m",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_i3cy4t",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_1a87hwy",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_1rbudpv",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_t44ue5",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_dsa6et",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "conn_1g5u7vo",
+          "targetId": "raw_15g4ze3",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_1h9ayfm",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "sql_t8mm22",
+          "targetId": "raw_1xli5hg",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_1nht6hd",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "sql_t8mm22",
+          "targetId": "raw_hipztd",
+          "relationship": "contains"
+        },
+        {
+          "id": "edge_114wv17",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1a87hwy",
+          "targetId": "calc_8tjqv8",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_12iptrm",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1mmgt3m",
+          "targetId": "calc_8tjqv8",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_oftvuh",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1mmgt3m",
+          "targetId": "calc_8taadb",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_9b2in8",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1a87hwy",
+          "targetId": "calc_8taadb",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_g05nk7",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8tjqv8",
+          "targetId": "calc_8taadb",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_sakmaq",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_kenmj0",
+          "targetId": "calc_8taadb",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_1ryztik",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_sm9w76",
+          "targetId": "calc_8taadb",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_qydz89",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8tjqv8",
+          "targetId": "calc_1r75c82",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_16hov35",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_smd1p5",
+          "targetId": "calc_1r75c82",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_gfa4dt",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1mmgt3m",
+          "targetId": "calc_9xttqt",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_pdt4u7",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_97k2g8",
+          "targetId": "calc_8tykgw",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_1f2chb3",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1mmgt3m",
+          "targetId": "calc_8tykgw",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_1ym2bhc",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1a87hwy",
+          "targetId": "calc_1q3iljv",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_ew73g",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8tjqv8",
+          "targetId": "calc_1r7k5tq",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_15jm67",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_t44ue5",
+          "targetId": "calc_1r6h24h",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_idei37",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_hipztd",
+          "targetId": "calc_1u1a6li",
+          "relationship": "feeds_calc"
+        },
+        {
+          "id": "edge_1v9jc5m",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_jq1kyk",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_eyrxr4",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_6p7b00",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_17cyl8s",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_4aa9m5",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_1mhbny",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1ig92qd",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_gcsam0",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_d3lf13",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_a4bvtb",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8tjqv8",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_cuvnz4",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8taadb",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_100vg3c",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_1r75c82",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_1seb2vn",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_1u1a6li",
+          "targetId": "ws_11uvdpd",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_178ytjb",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_smd1p5",
+          "targetId": "ws_11uvdpd",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_bp0qo0",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_sm9w76",
+          "targetId": "ws_11uvdpd",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_zkt6rh",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_d3lf13",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_17jid8f",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_jq1kyk",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_h5cwvp",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_6p7b00",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_n1wm43",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1ig92qd",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_1sheeug",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1mmgt3m",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_b85ffb",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_1a87hwy",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_7jg1di",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8tjqv8",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_1j8wc8t",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_1r75c82",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_10go7dt",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_9xttqt",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_c6n1x",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_1q3iljv",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_n6mkos",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_1r7k5tq",
+          "targetId": "ws_171nr5t",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_m05mec",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_smd1p5",
+          "targetId": "ws_171nr5t",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_1s6xh9b",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_97k2g8",
+          "targetId": "ws_zn24m",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_a415ec",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "raw_jq1kyk",
+          "targetId": "ws_zn24m",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_4qqpzo",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "calc_8tykgw",
+          "targetId": "ws_zn24m",
+          "relationship": "visualizes"
+        },
+        {
+          "id": "edge_hrema8",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_9qxrj3",
+          "targetId": "ws_zn24m",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_p0xgii",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "ws_11uvdpd",
+          "targetId": "db_n9jihv",
+          "relationship": "embeds"
+        },
+        {
+          "id": "edge_7i8lok",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "ws_zn24m",
+          "targetId": "db_n9jihv",
+          "relationship": "embeds"
+        },
+        {
+          "id": "edge_d859ul",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "ws_171nr5t",
+          "targetId": "db_n9jihv",
+          "relationship": "embeds"
+        },
+        {
+          "id": "edge_xnin0g",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_smd1p5",
+          "targetId": "db_n9jihv",
+          "relationship": "parameter_input"
+        },
+        {
+          "id": "edge_5vjdi9",
+          "workbookId": "wb_cqytni",
+          "workbookName": "Executive_Sales_Analytics",
+          "sourceId": "param_sm9w76",
+          "targetId": "db_n9jihv",
+          "relationship": "parameter_input"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Tableau Documenter",
+  "description": "Interactive Tableau workbook and data source documentation, lineage analysis, and batch CLI reporting suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
