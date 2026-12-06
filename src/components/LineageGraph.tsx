@@ -2,7 +2,7 @@
  * @file LineageGraph.tsx
  * @author Ruaidhrí Maxwell
  * @description Interactive, searchable, left-to-right SVG data lineage visualization.
- * Maps Connections/SQL -> Raw Columns -> Parameters & Calculated Fields -> Worksheets -> Dashboards
+ * Maps Connections/SQL -> Source Fields -> Parameters & Calculated Fields -> Prep Workflow Steps -> Worksheets -> Dashboards
  * with hover-over metadata cards, upstream/downstream path highlighting, and focus isolation.
  */
 
@@ -21,10 +21,11 @@ interface LineageGraphProps {
   onSelectNode: (nodeId: string | null) => void;
 }
 
-const COLUMN_ORDER: Array<{ key: string; title: string; types: LineageNodeType[] }> = [
+const BASE_COLUMNS: Array<{ key: string; title: string; types: LineageNodeType[] }> = [
   { key: 'source', title: 'Connections & SQL', types: ['connection', 'custom_sql'] },
   { key: 'raw', title: 'Source Fields', types: ['raw_field'] },
   { key: 'logic', title: 'Parameters & Calcs', types: ['parameter', 'calculated_field'] },
+  { key: 'flow', title: 'Workflow Steps', types: ['flow_step'] },
   { key: 'sheet', title: 'Worksheets', types: ['worksheet'] },
   { key: 'dash', title: 'Dashboards', types: ['dashboard'] },
 ];
@@ -35,6 +36,7 @@ const NODE_TYPE_LABELS: Record<LineageNodeType, string> = {
   raw_field: 'Source Field',
   parameter: 'Parameter',
   calculated_field: 'Calculated Field',
+  flow_step: 'Prep Workflow Step',
   worksheet: 'Worksheet',
   dashboard: 'Dashboard',
 };
@@ -75,6 +77,20 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
     }
     return Array.from(map.values());
   }, [documents]);
+
+  const activeColumns = useMemo(() => {
+    const hasFlowSteps = allNodes.some((n) => n.type === 'flow_step');
+    const hasSheetsOrDash = allNodes.some(
+      (n) => n.type === 'worksheet' || n.type === 'dashboard'
+    );
+    return BASE_COLUMNS.filter((col) => {
+      if (col.key === 'flow') return hasFlowSteps;
+      if ((col.key === 'sheet' || col.key === 'dash') && hasFlowSteps && !hasSheetsOrDash) {
+        return false;
+      }
+      return true;
+    });
+  }, [allNodes]);
 
   const activeNodeId = hoveredNodeId ?? selectedNodeId;
 
@@ -169,7 +185,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
       list = list.filter((n) => expanded.has(n.id));
     }
 
-    // Cap un-filtered raw nodes to keep canvas fast if a workbook has > 180 nodes
+    // Cap un-filtered raw nodes to keep canvas fast if a workbook has > 160 nodes
     if (!q && !focusConnectedOnly && list.length > 160) {
       const edgeIds = new Set(allEdges.flatMap((e) => [e.sourceId, e.targetId]));
       const connected = list.filter(
@@ -185,7 +201,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
     const positions = new Map<string, { x: number; y: number; node: LineageNode }>();
     let maxRows = 1;
 
-    COLUMN_ORDER.forEach((col, colIdx) => {
+    activeColumns.forEach((col, colIdx) => {
       const colNodes = visibleNodes
         .filter((n) => col.types.includes(n.type))
         .sort((a, b) => a.label.localeCompare(b.label));
@@ -200,7 +216,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
       });
     });
 
-    const width = PAD_X * 2 + COLUMN_ORDER.length * NODE_W + (COLUMN_ORDER.length - 1) * COL_GAP;
+    const width = PAD_X * 2 + activeColumns.length * NODE_W + (activeColumns.length - 1) * COL_GAP;
     const height = Math.max(420, PAD_Y + maxRows * (NODE_H + ROW_GAP) + 32);
 
     const edges = allEdges.filter(
@@ -208,7 +224,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
     );
 
     return { positions, width, height, edges };
-  }, [visibleNodes, allEdges]);
+  }, [visibleNodes, allEdges, activeColumns]);
 
   const activeNode = activeNodeId ? layout.positions.get(activeNodeId)?.node ?? null : null;
 
@@ -217,7 +233,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
       <div className="rounded-lg border border-slate-200 bg-white p-12 text-center">
         <p className="text-sm font-medium text-slate-900">No lineage entities available</p>
         <p className="mt-1 text-sm text-slate-500">
-          Upload a Tableau workbook (.twb/.twbx) or data source (.tds/.tdsx) to inspect data lineage.
+          Upload a Tableau workbook (.twb/.twbx), data source (.tds/.tdsx), or Prep workflow (.tfl/.tflx) to inspect data lineage.
         </p>
       </div>
     );
@@ -323,6 +339,11 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
                   {String(activeNode.metadata.sqlPreview)}
                 </code>
               )}
+              {activeNode.metadata.summary && (
+                <span className="max-w-xl truncate font-mono text-[11px] text-slate-700">
+                  {String(activeNode.metadata.summary)}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -335,7 +356,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
             className="block select-none"
           >
             {/* Column headers */}
-            {COLUMN_ORDER.map((col, idx) => {
+            {activeColumns.map((col, idx) => {
               const x = PAD_X + idx * (NODE_W + COL_GAP);
               return (
                 <g key={col.key}>
@@ -364,12 +385,30 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
               const to = layout.positions.get(edge.targetId);
               if (!from || !to) return null;
 
-              const x1 = from.x + NODE_W;
-              const y1 = from.y + NODE_H / 2;
-              const x2 = to.x;
-              const y2 = to.y + NODE_H / 2;
-              const midX = (x1 + x2) / 2;
-              const d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+              let d: string;
+              if (from.x === to.x) {
+                // Same-column sequential step transition (e.g. Prep flow step to next step)
+                const rightX = from.x + NODE_W;
+                const y1 = from.y + NODE_H / 2;
+                const y2 = to.y + NODE_H / 2;
+                const arcOffset = 34;
+                d = `M ${rightX} ${y1} C ${rightX + arcOffset} ${y1}, ${rightX + arcOffset} ${y2}, ${rightX} ${y2}`;
+              } else if (from.x > to.x) {
+                // Reverse column connection (e.g. Prep step -> Calculated Field)
+                const x1 = from.x;
+                const y1 = from.y + NODE_H / 2;
+                const x2 = to.x + NODE_W;
+                const y2 = to.y + NODE_H / 2;
+                const midX = (x1 + x2) / 2;
+                d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+              } else {
+                const x1 = from.x + NODE_W;
+                const y1 = from.y + NODE_H / 2;
+                const x2 = to.x;
+                const y2 = to.y + NODE_H / 2;
+                const midX = (x1 + x2) / 2;
+                d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+              }
 
               const isHighlighted =
                 connectedIds &&

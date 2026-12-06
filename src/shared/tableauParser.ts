@@ -1,9 +1,10 @@
 /**
  * @file tableauParser.ts
  * @author Ruaidhrí Maxwell
- * @description Deterministic XML & ZIP parser for Tableau workbooks (.twb, .twbx)
- * and data source files (.tds, .tdsx). Builds normalized metadata catalogs and
- * directed data lineage graphs for both the browser dashboard and the Node.js CLI.
+ * @description Deterministic XML, JSON, and ZIP parser for Tableau workbooks (.twb, .twbx),
+ * data source files (.tds, .tdsx), and Tableau Prep workflow files (.tfl, .tflx).
+ * Builds normalized metadata catalogs, offline executive summaries, and directed
+ * data lineage graphs for both the browser dashboard and the Node.js CLI.
  */
 
 import JSZip from 'jszip';
@@ -11,9 +12,13 @@ import { XMLParser } from 'fast-xml-parser';
 import type {
   ConsolidatedReportBundle,
   CustomSqlBlock,
+  FileUsageComplexityRank,
   LineageEdge,
   LineageNode,
+  OfflineExecutiveSummary,
   ParameterMember,
+  PopularTableRank,
+  PostgresUsageRecord,
   TableauCalculatedField,
   TableauConnection,
   TableauDashboard,
@@ -22,6 +27,7 @@ import type {
   TableauFileFormat,
   TableauParameter,
   TableauRawField,
+  TableauWorkflowStep,
   TableauWorksheet,
 } from './tableauTypes.ts';
 
@@ -358,20 +364,580 @@ async function extractXmlFromArchive(
 }
 
 /**
+ * Safely unpacks a `.tflx` Tableau Prep packaged workflow archive and extracts the JSON flow definition.
+ */
+async function extractFlowJsonFromArchive(
+  buffer: ArrayBuffer | Uint8Array
+): Promise<{ flowText: string; innerFileName: string }> {
+  const zip = await JSZip.loadAsync(buffer);
+  const entries = Object.keys(zip.files).filter((entryName) => {
+    const entry = zip.files[entryName];
+    if (entry.dir) return false;
+    if (entryName.includes('..')) return false;
+    return true;
+  });
+
+  // Tableau Prep stores the flow JSON inside a file literally named "flow" at the root, or *.tfl / *.json
+  const candidates = entries.filter((name) => {
+    const lower = name.toLowerCase();
+    const base = lower.split('/').pop() || '';
+    return base === 'flow' || lower.endsWith('.tfl') || (lower.endsWith('.json') && base !== 'manifest.json');
+  });
+
+  if (candidates.length === 0) {
+    throw new Error('Archive does not contain a valid Tableau Prep flow definition.');
+  }
+
+  candidates.sort((a, b) => {
+    const aBase = a.toLowerCase().split('/').pop() === 'flow' ? 0 : 1;
+    const bBase = b.toLowerCase().split('/').pop() === 'flow' ? 0 : 1;
+    if (aBase !== bBase) return aBase - bBase;
+    return a.split('/').length - b.split('/').length;
+  });
+
+  const chosen = zip.files[candidates[0]];
+  const uint8 = await chosen.async('uint8array');
+  if (uint8.byteLength > MAX_UNCOMPRESSED_XML_BYTES) {
+    throw new Error('Tableau Prep flow exceeds the 64 MB safety limit.');
+  }
+
+  return {
+    flowText: new TextDecoder('utf-8').decode(uint8),
+    innerFileName: candidates[0],
+  };
+}
+
+function mapPrepNodeTypeLabel(nodeType: string): string {
+  const short = nodeType.split('.').pop() || nodeType;
+  const lower = short.toLowerCase();
+  if (lower.startsWith('load')) return 'Input';
+  if (lower.includes('container')) return 'Clean / Step';
+  if (lower.includes('join')) return 'Join';
+  if (lower.includes('union')) return 'Union';
+  if (lower.includes('aggregate')) return 'Aggregate';
+  if (lower.includes('pivot')) return 'Pivot';
+  if (lower.includes('script')) return 'Script';
+  if (lower.includes('prediction')) return 'Prediction';
+  if (lower.includes('publish') || lower.includes('output')) return 'Output';
+  return short || 'Transform';
+}
+
+/**
+ * Parses a Tableau Prep Builder workflow (`.tfl` JSON or `.tflx` ZIP package)
+ * into a normalized `TableauDocument`, capturing connections, Custom SQL, source fields,
+ * inline workflow calculated fields, step-by-step transformations, and lineage.
+ */
+async function parseTableauPrepFlow(
+  fileName: string,
+  fileFormat: 'tfl' | 'tflx',
+  content: ArrayBuffer | Uint8Array | string
+): Promise<TableauDocument> {
+  let flowText = '';
+  let fileSizeBytes = 0;
+
+  if (typeof content === 'string') {
+    fileSizeBytes = content.length;
+    if (fileFormat === 'tflx') {
+      throw new Error('Packaged .tflx files must be passed as binary buffers.');
+    }
+    flowText = content;
+  } else {
+    fileSizeBytes = content instanceof ArrayBuffer ? content.byteLength : content.byteLength;
+    if (fileFormat === 'tflx') {
+      const unpacked = await extractFlowJsonFromArchive(content);
+      flowText = unpacked.flowText;
+    } else {
+      flowText = new TextDecoder('utf-8').decode(content);
+    }
+  }
+
+  let flowJson: Record<string, unknown>;
+  try {
+    flowJson = JSON.parse(flowText) as Record<string, unknown>;
+  } catch {
+    throw new Error(`"${fileName}" does not contain valid Tableau Prep flow JSON.`);
+  }
+
+  const rawNodes = (flowJson['nodes'] ?? {}) as Record<string, Record<string, unknown>>;
+  const rawConnections = (flowJson['connections'] ?? {}) as Record<string, Record<string, unknown>>;
+
+  const baseName = fileName.replace(/\.tflx?$/i, '');
+  const workbookId = makeId('wb', fileName);
+  const flowVersion = String(flowJson['version'] ?? flowJson['schemaVersion'] ?? 'Tableau Prep');
+
+  const datasources: TableauDataSource[] = [];
+  const rawFields: TableauRawField[] = [];
+  const calculatedFields: TableauCalculatedField[] = [];
+  const customSqls: CustomSqlBlock[] = [];
+  const workflowSteps: TableauWorkflowStep[] = [];
+  const lineageNodes: LineageNode[] = [];
+  const lineageEdges: LineageEdge[] = [];
+  const seenNodeIds = new Set<string>();
+  const seenEdgeIds = new Set<string>();
+
+  const addNode = (node: LineageNode) => {
+    if (!seenNodeIds.has(node.id)) {
+      seenNodeIds.add(node.id);
+      lineageNodes.push(node);
+    }
+  };
+
+  const addEdge = (
+    sourceId: string,
+    targetId: string,
+    relationship: LineageEdge['relationship']
+  ) => {
+    const id = makeId('edge', workbookId, sourceId, targetId, relationship);
+    if (!seenEdgeIds.has(id)) {
+      seenEdgeIds.add(id);
+      lineageEdges.push({
+        id,
+        workbookId,
+        workbookName: baseName,
+        sourceId,
+        targetId,
+        relationship,
+      });
+    }
+  };
+
+  // Map Prep connections
+  const connByFlowId = new Map<string, TableauConnection>();
+  for (const [connKey, connObj] of Object.entries(rawConnections)) {
+    const attrs = (connObj['connectionAttributes'] ?? connObj) as Record<string, unknown>;
+    const connClass = String(attrs['class'] ?? connObj['connectionType'] ?? 'prep_connection');
+    const connName = String(connObj['name'] ?? attrs['dbname'] ?? attrs['filename'] ?? connKey);
+    const conn: TableauConnection = {
+      id: makeId('conn', workbookId, connKey),
+      name: connName,
+      caption: connName,
+      connectionClass: connClass,
+      server: String(attrs['server'] ?? ''),
+      dbname: String(attrs['dbname'] ?? ''),
+      schema: String(attrs['schema'] ?? ''),
+      warehouse: String(attrs['warehouse'] ?? ''),
+      port: String(attrs['port'] ?? ''),
+      username: String(attrs['username'] ?? ''),
+      filename: String(attrs['filename'] ?? ''),
+      authentication: String(attrs['authentication'] ?? ''),
+      isPublished: connClass === 'sqlproxy' || connClass === 'tableau_server',
+    };
+    connByFlowId.set(connKey, conn);
+
+    addNode({
+      id: conn.id,
+      workbookId,
+      workbookName: baseName,
+      type: 'connection',
+      label: conn.caption,
+      sublabel: [conn.connectionClass, conn.server || conn.filename || conn.dbname]
+        .filter(Boolean)
+        .join(' · '),
+      metadata: {
+        class: conn.connectionClass,
+        server: conn.server,
+        dbname: conn.dbname,
+        schema: conn.schema,
+      },
+    });
+  }
+
+  // Compute upstream adjacency across nodes
+  const upstreamByNodeId = new Map<string, string[]>();
+  const downstreamByNodeId = new Map<string, string[]>();
+
+  for (const [nodeKey, nodeObj] of Object.entries(rawNodes)) {
+    const nodeId = String(nodeObj['id'] ?? nodeKey);
+    const nextList = asArray(
+      nodeObj['nextNodes'] as Array<Record<string, unknown>> | Record<string, unknown> | undefined
+    );
+    const dsList: string[] = [];
+    for (const next of nextList) {
+      const targetId = String(next['nextNodeId'] ?? '');
+      if (!targetId) continue;
+      dsList.push(targetId);
+      const up = upstreamByNodeId.get(targetId) ?? [];
+      up.push(nodeId);
+      upstreamByNodeId.set(targetId, up);
+    }
+    downstreamByNodeId.set(nodeId, dsList);
+  }
+
+  const rawFieldByName = new Map<string, TableauRawField>();
+  const stepNodeIdByFlowNode = new Map<string, string>();
+  const dsByFlowNode = new Map<string, TableauDataSource>();
+
+  const collectActions = (nodeObj: Record<string, unknown>): Array<Record<string, unknown>> => {
+    const actions: Array<Record<string, unknown>> = [];
+    const checkGroup = (grp: unknown) => {
+      if (!grp || typeof grp !== 'object') return;
+      const g = grp as Record<string, unknown>;
+      for (const act of asArray(g['actions'] as Record<string, unknown>[] | undefined)) {
+        if (act && typeof act === 'object') actions.push(act);
+      }
+    };
+    checkGroup(nodeObj['beforeActionGroup']);
+    checkGroup(nodeObj['actionGroup']);
+    checkGroup(nodeObj['afterActionGroup']);
+
+    const loom = nodeObj['loomContainer'] as Record<string, unknown> | undefined;
+    if (loom && loom['nodes'] && typeof loom['nodes'] === 'object') {
+      for (const subNode of Object.values(loom['nodes'] as Record<string, Record<string, unknown>>)) {
+        checkGroup(subNode['beforeActionGroup']);
+        checkGroup(subNode['actionGroup']);
+        checkGroup(subNode['afterActionGroup']);
+      }
+    }
+    return actions;
+  };
+
+  for (const [nodeKey, nodeObj] of Object.entries(rawNodes)) {
+    const flowNodeId = String(nodeObj['id'] ?? nodeKey);
+    const stepName = String(nodeObj['name'] ?? flowNodeId);
+    const nodeTypeRaw = String(nodeObj['nodeType'] ?? 'Transform');
+    const stepType = mapPrepNodeTypeLabel(nodeTypeRaw);
+    const stepLineageId = makeId('step', workbookId, flowNodeId);
+    stepNodeIdByFlowNode.set(flowNodeId, stepLineageId);
+
+    const connIdRef = String(nodeObj['connectionId'] ?? '');
+    const linkedConn = connIdRef ? connByFlowId.get(connIdRef) : undefined;
+    const relation = nodeObj['relation'] as Record<string, unknown> | undefined;
+    const fieldsList = asArray(nodeObj['fields'] as Array<Record<string, unknown>> | undefined);
+
+    const isInputNode = stepType === 'Input';
+    const isOutputNode = stepType === 'Output';
+
+    let dsForNode: TableauDataSource | undefined;
+    if (isInputNode || isOutputNode) {
+      const dsId = makeId('ds', workbookId, flowNodeId, stepName);
+      const tableName = cleanBrackets(
+        String(relation?.['table'] ?? nodeObj['datasourceName'] ?? stepName)
+      );
+      const tables = tableName ? [tableName] : [];
+      const dsSqls: CustomSqlBlock[] = [];
+
+      const sqlQuery = String(relation?.['query'] ?? nodeObj['query'] ?? '').trim();
+      if (sqlQuery) {
+        const sqlBlock: CustomSqlBlock = {
+          id: makeId('sql', workbookId, stepName, sqlQuery.slice(0, 64)),
+          workbookName: baseName,
+          datasourceName: stepName,
+          connectionName: linkedConn?.caption ?? stepName,
+          name: `${stepName} SQL`,
+          sql: sqlQuery,
+        };
+        dsSqls.push(sqlBlock);
+        customSqls.push(sqlBlock);
+        addNode({
+          id: sqlBlock.id,
+          workbookId,
+          workbookName: baseName,
+          type: 'custom_sql',
+          label: sqlBlock.name,
+          sublabel: `${stepName} · Prep SQL`,
+          metadata: {
+            datasource: stepName,
+            sqlPreview: sqlBlock.sql.slice(0, 220),
+          },
+        });
+        if (linkedConn) {
+          addEdge(linkedConn.id, sqlBlock.id, 'contains');
+        }
+      }
+
+      const inlineAttrs = nodeObj['connectionAttributes'] as Record<string, unknown> | undefined;
+      const fallbackConn: TableauConnection[] = linkedConn
+        ? [linkedConn]
+        : inlineAttrs
+          ? [
+              {
+                id: makeId('conn', workbookId, flowNodeId, 'inline'),
+                name: stepName,
+                caption: stepName,
+                connectionClass: String(inlineAttrs['class'] ?? (isOutputNode ? 'hyper' : 'file')),
+                server: String(inlineAttrs['server'] ?? ''),
+                dbname: String(inlineAttrs['dbname'] ?? ''),
+                schema: String(inlineAttrs['schema'] ?? ''),
+                warehouse: String(inlineAttrs['warehouse'] ?? ''),
+                port: String(inlineAttrs['port'] ?? ''),
+                username: String(inlineAttrs['username'] ?? ''),
+                filename: String(inlineAttrs['filename'] ?? ''),
+                authentication: '',
+                isPublished: false,
+              },
+            ]
+          : [];
+
+      if (!linkedConn && fallbackConn[0]) {
+        addNode({
+          id: fallbackConn[0].id,
+          workbookId,
+          workbookName: baseName,
+          type: 'connection',
+          label: fallbackConn[0].caption,
+          sublabel: [fallbackConn[0].connectionClass, fallbackConn[0].filename || fallbackConn[0].server]
+            .filter(Boolean)
+            .join(' · '),
+          metadata: { class: fallbackConn[0].connectionClass },
+        });
+      }
+
+      dsForNode = {
+        id: dsId,
+        workbookId,
+        workbookName: baseName,
+        internalName: flowNodeId,
+        caption: `${stepName} (${stepType})`,
+        hasExtract: isOutputNode || fallbackConn.some((c) => c.connectionClass === 'hyper'),
+        isPublished: Boolean(nodeObj['publishProjectName'] || fallbackConn.some((c) => c.isPublished)),
+        publishedName: String(nodeObj['datasourceName'] ?? ''),
+        connections: fallbackConn,
+        tables,
+        customSqls: dsSqls,
+        rawFieldCount: isInputNode ? fieldsList.length : 0,
+        calculatedFieldCount: 0,
+      };
+      datasources.push(dsForNode);
+      dsByFlowNode.set(flowNodeId, dsForNode);
+
+      if (isInputNode) {
+        const anchorId = dsSqls[0]?.id ?? fallbackConn[0]?.id;
+        for (const f of fieldsList) {
+          const fName = String(f['name'] ?? '');
+          if (!fName) continue;
+          const rawField: TableauRawField = {
+            id: makeId('raw', workbookId, stepName, fName),
+            workbookId,
+            workbookName: baseName,
+            datasourceId: dsId,
+            datasourceName: dsForNode.caption,
+            internalName: ensureBrackets(fName),
+            caption: cleanBrackets(fName),
+            datatype: String(f['type'] ?? 'string'),
+            role: String(f['type'] ?? '') === 'real' || String(f['type'] ?? '') === 'integer'
+              ? 'measure'
+              : 'dimension',
+            semanticType: 'nominal',
+            remoteName: fName,
+            parentTable: tables[0] || stepName,
+            hidden: false,
+            aggregation: '',
+            folder: stepName,
+            comment: '',
+            usedInWorksheets: [],
+            usedInCalculatedFields: [],
+            usageCount: 1,
+            isUnused: false,
+          };
+          rawFields.push(rawField);
+          rawFieldByName.set(rawField.caption.toLowerCase(), rawField);
+
+          addNode({
+            id: rawField.id,
+            workbookId,
+            workbookName: baseName,
+            type: 'raw_field',
+            label: rawField.caption,
+            sublabel: `${stepName} · ${rawField.datatype}`,
+            metadata: {
+              datasource: dsForNode.caption,
+              datatype: rawField.datatype,
+              table: rawField.parentTable,
+            },
+          });
+          if (anchorId) addEdge(anchorId, rawField.id, 'contains');
+          addEdge(rawField.id, stepLineageId, 'transforms');
+        }
+        if (fieldsList.length === 0 && anchorId) {
+          addEdge(anchorId, stepLineageId, 'transforms');
+        }
+      }
+    }
+
+    // Collect actions & inline Prep calculations
+    const actions = collectActions(nodeObj);
+    const fieldsModified = new Set<string>();
+    const actionNotes: string[] = [];
+
+    for (const act of actions) {
+      const actType = String(act['actionType'] ?? '').split('.').pop() || 'Action';
+      const colName = cleanBrackets(String(act['columnName'] ?? act['newColumnName'] ?? ''));
+      const expr = normalizeFormula(act['expression'] ?? act['formula']);
+      if (colName) fieldsModified.add(colName);
+
+      if (expr && colName) {
+        const { fieldTokens } = extractFormulaReferences(expr);
+        const lodInfo = detectLod(expr);
+        const hasTableCalc = detectTableCalc(expr);
+        const dsId = dsForNode?.id ?? datasources[0]?.id ?? makeId('ds', workbookId, 'prep');
+        const dsName = dsForNode?.caption ?? stepName;
+        const calc: TableauCalculatedField = {
+          id: makeId('calc', workbookId, flowNodeId, colName, expr.slice(0, 48)),
+          workbookId,
+          workbookName: baseName,
+          datasourceId: dsId,
+          datasourceName: dsName,
+          internalName: ensureBrackets(colName),
+          caption: colName,
+          datatype: String(act['type'] ?? 'string'),
+          role: 'measure',
+          semanticType: 'nominal',
+          defaultAggregation: 'None (Prep)',
+          formulaRaw: expr,
+          formulaReadable: expr,
+          calculationClass: 'prep_flow',
+          hasLod: lodInfo.hasLod,
+          lodType: lodInfo.lodType,
+          hasTableCalc,
+          hidden: false,
+          folder: stepName,
+          comment: `Tableau Prep step: ${stepName} (${actType})`,
+          referencedFields: fieldTokens.map(cleanBrackets),
+          referencedParameters: [],
+          usedInWorksheets: [stepName],
+          usedInDashboards: [],
+          usageCount: 1,
+          isUnused: false,
+        };
+        calculatedFields.push(calc);
+
+        addNode({
+          id: calc.id,
+          workbookId,
+          workbookName: baseName,
+          type: 'calculated_field',
+          label: calc.caption,
+          sublabel: `${stepName} · Prep Calc`,
+          metadata: {
+            datasource: stepName,
+            datatype: calc.datatype,
+            formula: calc.formulaReadable,
+          },
+        });
+        addEdge(stepLineageId, calc.id, 'feeds_calc');
+
+        for (const ref of calc.referencedFields) {
+          const matchedRaw = rawFieldByName.get(ref.toLowerCase());
+          if (matchedRaw) {
+            if (!matchedRaw.usedInCalculatedFields.includes(calc.caption)) {
+              matchedRaw.usedInCalculatedFields.push(calc.caption);
+            }
+            addEdge(matchedRaw.id, calc.id, 'feeds_calc');
+          }
+        }
+        actionNotes.push(`${actType} [${colName}]`);
+      } else if (colName) {
+        actionNotes.push(`${actType} (${colName})`);
+      } else if (actType) {
+        actionNotes.push(actType);
+      }
+    }
+
+    if (stepType === 'Join' || stepType === 'Union' || stepType === 'Aggregate') {
+      const joinClauses = asArray(nodeObj['joinClauses'] as Array<Record<string, unknown>> | undefined);
+      if (joinClauses.length > 0) {
+        actionNotes.push(`${joinClauses.length} join condition(s)`);
+      }
+      const groupByFields = asArray(nodeObj['groupByFields'] as Array<Record<string, unknown>> | undefined);
+      if (groupByFields.length > 0) {
+        actionNotes.push(`Group by ${groupByFields.length} field(s)`);
+      }
+    }
+
+    const summaryText =
+      actionNotes.slice(0, 4).join('; ') ||
+      (isInputNode && relation?.['table'] ? `Reads table ${cleanBrackets(String(relation['table']))}` : '') ||
+      (isOutputNode ? `Outputs ${String(nodeObj['datasourceName'] ?? stepName)}` : `${stepType} node`);
+
+    const upIds = (upstreamByNodeId.get(flowNodeId) ?? []).map((id) =>
+      String(rawNodes[id]?.['name'] ?? id)
+    );
+    const downIds = (downstreamByNodeId.get(flowNodeId) ?? []).map((id) =>
+      String(rawNodes[id]?.['name'] ?? id)
+    );
+
+    workflowSteps.push({
+      id: stepLineageId,
+      workbookId,
+      workbookName: baseName,
+      name: stepName,
+      stepType,
+      actionSummary: summaryText,
+      upstreamStepIds: upIds,
+      downstreamStepIds: downIds,
+      fieldsModified: Array.from(fieldsModified),
+    });
+
+    addNode({
+      id: stepLineageId,
+      workbookId,
+      workbookName: baseName,
+      type: 'flow_step',
+      label: stepName,
+      sublabel: `${stepType} · ${summaryText.slice(0, 36)}`,
+      metadata: {
+        stepType,
+        summary: summaryText,
+      },
+    });
+  }
+
+  // Link workflow steps sequentially using downstream adjacency
+  for (const [srcFlowId, targets] of downstreamByNodeId.entries()) {
+    const srcLineageId = stepNodeIdByFlowNode.get(srcFlowId);
+    if (!srcLineageId) continue;
+    for (const tgtFlowId of targets) {
+      const tgtLineageId = stepNodeIdByFlowNode.get(tgtFlowId);
+      if (tgtLineageId) {
+        addEdge(srcLineageId, tgtLineageId, 'transforms');
+      }
+    }
+  }
+
+  return {
+    id: workbookId,
+    fileName,
+    fileFormat,
+    workbookName: baseName,
+    tableauVersion: flowVersion,
+    sourcePlatform: 'tableau_prep',
+    parsedAt: new Date().toISOString(),
+    fileSizeBytes,
+    datasources,
+    rawFields,
+    calculatedFields,
+    parameters: [],
+    worksheets: [],
+    dashboards: [],
+    workflowSteps,
+    customSqls,
+    lineageNodes,
+    lineageEdges,
+  };
+}
+
+/**
  * Parses a Tableau file buffer or string into a normalized `TableauDocument`.
- * Supports `.twb`, `.twbx`, `.tds`, and `.tdsx`.
+ * Supports `.twb`, `.twbx`, `.tds`, `.tdsx`, `.tfl`, and `.tflx`.
  */
 export async function parseTableauFile(
   fileName: string,
   content: ArrayBuffer | Uint8Array | string
 ): Promise<TableauDocument> {
   const lowerName = fileName.toLowerCase();
+  if (lowerName.endsWith('.tfl') || lowerName.endsWith('.tflx')) {
+    const fmt: 'tfl' | 'tflx' = lowerName.endsWith('.tflx') ? 'tflx' : 'tfl';
+    return parseTableauPrepFlow(fileName, fmt, content);
+  }
+
   let fileFormat: TableauFileFormat = 'twb';
   if (lowerName.endsWith('.twbx')) fileFormat = 'twbx';
   else if (lowerName.endsWith('.tds')) fileFormat = 'tds';
   else if (lowerName.endsWith('.tdsx')) fileFormat = 'tdsx';
   else if (!lowerName.endsWith('.twb')) {
-    throw new Error(`Unsupported file "${fileName}". Expected .twb, .twbx, .tds, or .tdsx.`);
+    throw new Error(
+      `Unsupported file "${fileName}". Expected .twb, .twbx, .tds, .tdsx, .tfl, or .tflx.`
+    );
   }
 
   let xmlText = '';
@@ -1221,18 +1787,374 @@ export async function parseTableauFile(
     parameters,
     worksheets,
     dashboards,
+    workflowSteps: [],
     customSqls,
     lineageNodes,
     lineageEdges,
   };
 }
 
+function normalizeLookupName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\.(twbx?|tdsx?|tflx?)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function findMatchingPostgresUsage(
+  doc: TableauDocument,
+  telemetry: PostgresUsageRecord[]
+): PostgresUsageRecord | undefined {
+  if (telemetry.length === 0) return undefined;
+  const candidates = new Set([
+    doc.workbookName.trim().toLowerCase(),
+    doc.fileName.trim().toLowerCase().replace(/\.(twbx?|tdsx?|tflx?)$/i, ''),
+    normalizeLookupName(doc.workbookName),
+  ]);
+
+  const matches = telemetry.filter((rec) => {
+    const rLow = rec.workbookName.trim().toLowerCase();
+    const rNorm = normalizeLookupName(rec.workbookName);
+    return candidates.has(rLow) || candidates.has(rNorm);
+  });
+
+  if (matches.length === 0) return undefined;
+
+  // Prefer workbook/flow level summary row if present
+  const summaryRow = matches.find((m) => m.sourceType !== 'view');
+  if (summaryRow) return summaryRow;
+
+  // Otherwise aggregate granular view-level rows into a single workbook usage summary
+  let totalViews = 0;
+  let viewsLast30Days = 0;
+  let has30Day = false;
+  let maxUnique = 0;
+  let hasUnique = false;
+  let latestOpened: string | null = null;
+
+  for (const m of matches) {
+    totalViews += m.totalViews || 0;
+    if (m.viewsLast30Days !== undefined) {
+      viewsLast30Days += m.viewsLast30Days;
+      has30Day = true;
+    }
+    if (m.uniqueViewers !== undefined) {
+      maxUnique = Math.max(maxUnique, m.uniqueViewers);
+      hasUnique = true;
+    }
+    if (m.lastOpenedAt) {
+      if (!latestOpened || new Date(m.lastOpenedAt) > new Date(latestOpened)) {
+        latestOpened = m.lastOpenedAt;
+      }
+    }
+  }
+
+  return {
+    workbookName: matches[0].workbookName,
+    projectName: matches[0].projectName,
+    ownerName: matches[0].ownerName,
+    totalViews,
+    viewsLast30Days: has30Day ? viewsLast30Days : undefined,
+    uniqueViewers: hasUnique ? maxUnique : undefined,
+    lastOpenedAt: latestOpened,
+    lastPublishedAt: matches[0].lastPublishedAt,
+    sourceType: matches[0].sourceType,
+  };
+}
+
+function formatShortDate(iso: string | null | undefined): string {
+  if (!iso) return 'Never / Unknown';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toISOString().slice(0, 10);
+}
+
 /**
- * Merges one or more parsed `TableauDocument` records into a single consolidated portfolio bundle.
+ * Generates a 100% offline, deterministic executive summary across one or many Tableau files,
+ * ranking underlying tables by popularity, file usage from Postgres telemetry (when available),
+ * calculation/SQL complexity, and plain-English consultant takeaways.
+ */
+export function buildOfflineExecutiveSummary(
+  documents: TableauDocument[],
+  postgresTelemetry: PostgresUsageRecord[] = []
+): OfflineExecutiveSummary {
+  const hasPostgresTelemetry =
+    postgresTelemetry.length > 0 || documents.some((d) => Boolean(d.postgresUsage));
+
+  // 1. Rank Tables by Popularity across files
+  const tableStatsMap = new Map<
+    string,
+    { tableName: string; connector: string; files: Set<string>; fieldCount: number }
+  >();
+
+  for (const doc of documents) {
+    const rawCountByTable = new Map<string, number>();
+    for (const raw of doc.rawFields) {
+      if (raw.parentTable) {
+        const key = raw.parentTable.trim();
+        rawCountByTable.set(key, (rawCountByTable.get(key) ?? 0) + 1);
+      }
+    }
+
+    for (const ds of doc.datasources) {
+      const connector = ds.connections[0]?.connectionClass || 'unknown';
+      const dsTables =
+        ds.tables.length > 0
+          ? ds.tables
+          : ds.customSqls.map((s) => `Custom SQL: ${s.name}`);
+
+      for (const tbl of dsTables) {
+        const cleanTbl = tbl.trim();
+        if (!cleanTbl) continue;
+        const key = cleanTbl.toLowerCase();
+        const existing = tableStatsMap.get(key) ?? {
+          tableName: cleanTbl,
+          connector,
+          files: new Set<string>(),
+          fieldCount: 0,
+        };
+        existing.files.add(doc.fileName);
+        existing.fieldCount += rawCountByTable.get(cleanTbl) ?? ds.rawFieldCount;
+        if (existing.connector === 'unknown' && connector !== 'unknown') {
+          existing.connector = connector;
+        }
+        tableStatsMap.set(key, existing);
+      }
+    }
+  }
+
+  const tablesRankedByPopularity: PopularTableRank[] = Array.from(tableStatsMap.values())
+    .sort((a, b) => {
+      if (b.files.size !== a.files.size) return b.files.size - a.files.size;
+      if (b.fieldCount !== a.fieldCount) return b.fieldCount - a.fieldCount;
+      return a.tableName.localeCompare(b.tableName);
+    })
+    .map((entry, idx) => ({
+      rank: idx + 1,
+      tableName: entry.tableName,
+      connector: entry.connector,
+      fileCount: entry.files.size,
+      fieldCount: entry.fieldCount,
+      files: Array.from(entry.files),
+    }));
+
+  // 2. Score Complexity and Usage per File
+  const fileRanks: FileUsageComplexityRank[] = documents.map((doc) => {
+    const lodCount = doc.calculatedFields.filter((c) => c.hasLod).length;
+    const tableCalcCount = doc.calculatedFields.filter((c) => c.hasTableCalc).length;
+    const unusedCalcCount = doc.calculatedFields.filter((c) => c.isUnused).length;
+    const customSqlCount = doc.customSqls.length;
+    const workflowStepCount = doc.workflowSteps.length;
+
+    const complexityScore =
+      doc.calculatedFields.length * 2 +
+      lodCount * 5 +
+      tableCalcCount * 5 +
+      customSqlCount * 8 +
+      workflowStepCount * 2 +
+      doc.parameters.length;
+
+    const topComplexCalcs = [...doc.calculatedFields]
+      .sort((a, b) => {
+        const scoreA =
+          (a.hasLod ? 10 : 0) + (a.hasTableCalc ? 10 : 0) + Math.min(8, a.formulaReadable.length / 40);
+        const scoreB =
+          (b.hasLod ? 10 : 0) + (b.hasTableCalc ? 10 : 0) + Math.min(8, b.formulaReadable.length / 40);
+        return scoreB - scoreA;
+      })
+      .slice(0, 3)
+      .map((c) => c.caption);
+
+    const pg = doc.postgresUsage;
+    const totalViews = pg ? pg.totalViews : null;
+
+    let usageTier = 'Offline (No Postgres Telemetry)';
+    if (hasPostgresTelemetry) {
+      if (!pg) {
+        usageTier = 'Unmatched in Telemetry';
+      } else if (pg.totalViews === 0) {
+        usageTier = 'Dormant (0 views)';
+      } else if (pg.totalViews === 1) {
+        usageTier = 'Opened Once (1 view)';
+      } else if (pg.totalViews >= 50) {
+        usageTier = 'High Usage';
+      } else {
+        usageTier = 'Active';
+      }
+    }
+
+    return {
+      fileName: doc.fileName,
+      workbookName: doc.workbookName,
+      fileFormat: doc.fileFormat,
+      complexityScore,
+      calcCount: doc.calculatedFields.length,
+      lodCount,
+      tableCalcCount,
+      customSqlCount,
+      unusedCalcCount,
+      workflowStepCount,
+      worksheetCount: doc.worksheets.length,
+      topComplexCalcs,
+      totalViews,
+      viewsLast30Days: pg?.viewsLast30Days ?? null,
+      uniqueViewers: pg?.uniqueViewers ?? null,
+      lastOpenedAt: pg?.lastOpenedAt ?? null,
+      usageTier,
+      projectName: pg?.projectName,
+      ownerName: pg?.ownerName,
+    };
+  });
+
+  const filesRankedByComplexity = [...fileRanks].sort((a, b) => {
+    if (b.complexityScore !== a.complexityScore) return b.complexityScore - a.complexityScore;
+    return b.calcCount - a.calcCount;
+  });
+
+  const filesRankedByUsage = [...fileRanks].sort((a, b) => {
+    const viewsA = a.totalViews ?? -1;
+    const viewsB = b.totalViews ?? -1;
+    if (viewsB !== viewsA) return viewsB - viewsA;
+    return b.complexityScore - a.complexityScore;
+  });
+
+  const singleUseOrDormantFiles = filesRankedByUsage.filter(
+    (f) => f.totalViews !== null && f.totalViews <= 1
+  );
+
+  // 3. Deterministic Plain-English Consultant Narrative Bullets
+  const narrativeBullets: string[] = [];
+
+  if (documents.length > 0) {
+    const prepCount = documents.filter(
+      (d) => d.fileFormat === 'tfl' || d.fileFormat === 'tflx'
+    ).length;
+    const wbCount = documents.filter(
+      (d) => d.fileFormat === 'twb' || d.fileFormat === 'twbx'
+    ).length;
+    const dsCount = documents.filter(
+      (d) => d.fileFormat === 'tds' || d.fileFormat === 'tdsx'
+    ).length;
+
+    const totalCalcs = fileRanks.reduce((acc, r) => acc + r.calcCount, 0);
+    const totalUnusedCalcs = fileRanks.reduce((acc, r) => acc + r.unusedCalcCount, 0);
+    const totalSql = fileRanks.reduce((acc, r) => acc + r.customSqlCount, 0);
+    const totalWorkflowSteps = fileRanks.reduce((acc, r) => acc + r.workflowStepCount, 0);
+
+    const scopeParts: string[] = [];
+    if (wbCount > 0) scopeParts.push(`${wbCount} workbook(s)`);
+    if (dsCount > 0) scopeParts.push(`${dsCount} data source(s)`);
+    if (prepCount > 0) scopeParts.push(`${prepCount} Prep workflow(s)`);
+
+    narrativeBullets.push(
+      `Portfolio Scope: Audited ${documents.length} Tableau file(s) (${scopeParts.join(', ')}) containing ${totalCalcs} calculated field(s), ${totalSql} Custom SQL block(s), and ${totalWorkflowSteps} workflow step(s).`
+    );
+
+    if (tablesRankedByPopularity.length > 0) {
+      const topTablesText = tablesRankedByPopularity
+        .slice(0, 3)
+        .map(
+          (t) =>
+            `"${t.tableName}" (${t.connector}, used in ${t.fileCount} file${t.fileCount === 1 ? '' : 's'})`
+        )
+        .join(', ');
+      narrativeBullets.push(
+        `Most Popular Underlying Tables & Sources: Ranked #1-${Math.min(3, tablesRankedByPopularity.length)} across this load are ${topTablesText}.`
+      );
+    } else {
+      narrativeBullets.push(
+        `Underlying Tables: No physical table names were declared directly in metadata (check Custom SQL queries or embedded extracts).`
+      );
+    }
+
+    const topComplex = filesRankedByComplexity[0];
+    if (topComplex && topComplex.complexityScore > 0) {
+      const drivers: string[] = [];
+      if (topComplex.lodCount > 0) drivers.push(`${topComplex.lodCount} LOD expression(s)`);
+      if (topComplex.tableCalcCount > 0) drivers.push(`${topComplex.tableCalcCount} table calc(s)`);
+      if (topComplex.customSqlCount > 0) drivers.push(`${topComplex.customSqlCount} Custom SQL block(s)`);
+      if (topComplex.workflowStepCount > 0) drivers.push(`${topComplex.workflowStepCount} Prep step(s)`);
+
+      const driverSummary =
+        drivers.length > 0 ? drivers.join(', ') : `${topComplex.calcCount} calculated field(s)`;
+      const calcExamples =
+        topComplex.topComplexCalcs.length > 0
+          ? ` Key calculations: ${topComplex.topComplexCalcs.join(', ')}.`
+          : '';
+
+      narrativeBullets.push(
+        `Highest Logic Complexity: "${topComplex.workbookName}" ranks #1 with complexity score ${topComplex.complexityScore} (${driverSummary}).${calcExamples}`
+      );
+    }
+
+    if (totalUnusedCalcs > 0) {
+      narrativeBullets.push(
+        `Cleanup Opportunity: Detected ${totalUnusedCalcs} calculated field(s) not referenced by any worksheet or downstream calculation, ideal candidates for deprecation during migration.`
+      );
+    }
+
+    if (hasPostgresTelemetry) {
+      const matched = filesRankedByUsage.filter((f) => f.totalViews !== null);
+      if (matched.length > 0) {
+        const mostUsed = matched[0];
+        narrativeBullets.push(
+          `Most Used File (Postgres Telemetry): "${mostUsed.workbookName}" leads with ${mostUsed.totalViews} total view(s) (last opened: ${formatShortDate(mostUsed.lastOpenedAt)}).`
+        );
+
+        const onceFiles = matched.filter((f) => f.totalViews === 1);
+        const zeroFiles = matched.filter((f) => f.totalViews === 0);
+        if (onceFiles.length > 0 || zeroFiles.length > 0) {
+          const parts: string[] = [];
+          if (onceFiles.length > 0) {
+            parts.push(
+              `opened only once (${onceFiles.map((f) => f.workbookName).join(', ')})`
+            );
+          }
+          if (zeroFiles.length > 0) {
+            parts.push(
+              `0 recorded views (${zeroFiles.map((f) => f.workbookName).join(', ')})`
+            );
+          }
+          narrativeBullets.push(
+            `Low-Usage / Decommission Candidates: Files ${parts.join(' and ')}.`
+          );
+        } else {
+          narrativeBullets.push(
+            `Adoption Health: All ${matched.length} matched file(s) have multiple recorded views in Tableau Server Postgres telemetry.`
+          );
+        }
+      } else {
+        narrativeBullets.push(
+          `Postgres Telemetry Loaded (${postgresTelemetry.length} record(s)): No filenames matched the currently loaded workbooks. Check workbook names against Tableau Server titles.`
+        );
+      }
+    } else {
+      narrativeBullets.push(
+        `Usage & Last-Opened Telemetry (Offline Mode): File XML/JSON metadata does not store view counts. Connect Tableau Server PostgreSQL (TABLEAU_PG_URL) or import a Postgres CSV export to populate last-opened dates and most-used rankings.`
+      );
+    }
+  }
+
+  return {
+    hasPostgresTelemetry,
+    narrativeBullets,
+    tablesRankedByPopularity,
+    filesRankedByUsage,
+    filesRankedByComplexity,
+    singleUseOrDormantFiles,
+  };
+}
+
+/**
+ * Merges one or more parsed `TableauDocument` records into a single consolidated portfolio bundle,
+ * optionally attaching Tableau Server PostgreSQL usage telemetry and building the offline executive summary.
  */
 export function buildConsolidatedBundle(
   documents: TableauDocument[],
-  generatedBy = 'Tableau Documenter'
+  generatedBy = 'Tableau Documenter',
+  postgresTelemetry: PostgresUsageRecord[] = []
 ): ConsolidatedReportBundle {
   const uniqueConnections = new Set<string>();
   let totalDataSources = 0;
@@ -1244,9 +2166,24 @@ export function buildConsolidatedBundle(
   let unusedParameters = 0;
   let totalWorksheets = 0;
   let totalDashboards = 0;
+  let totalWorkflowSteps = 0;
   let totalLineageEdges = 0;
 
-  for (const doc of documents) {
+  const enrichedDocs: TableauDocument[] = documents.map((rawDoc) => {
+    const doc: TableauDocument = {
+      ...rawDoc,
+      workflowSteps: rawDoc.workflowSteps ?? [],
+    };
+    if (postgresTelemetry.length > 0) {
+      const matchedPg = findMatchingPostgresUsage(doc, postgresTelemetry);
+      if (matchedPg) {
+        doc.postgresUsage = matchedPg;
+      }
+    }
+    return doc;
+  });
+
+  for (const doc of enrichedDocs) {
     totalDataSources += doc.datasources.length;
     for (const ds of doc.datasources) {
       for (const c of ds.connections) {
@@ -1261,15 +2198,18 @@ export function buildConsolidatedBundle(
     unusedParameters += doc.parameters.filter((p) => p.isUnused).length;
     totalWorksheets += doc.worksheets.length;
     totalDashboards += doc.dashboards.length;
+    totalWorkflowSteps += doc.workflowSteps.length;
     totalLineageEdges += doc.lineageEdges.length;
   }
 
+  const executiveSummary = buildOfflineExecutiveSummary(enrichedDocs, postgresTelemetry);
+
   return {
-    schemaVersion: '1.0',
+    schemaVersion: '1.1',
     generatedAt: new Date().toISOString(),
     generatedBy,
     summary: {
-      totalFiles: documents.length,
+      totalFiles: enrichedDocs.length,
       totalDataSources,
       totalConnections: uniqueConnections.size,
       totalCustomSqls,
@@ -1280,8 +2220,11 @@ export function buildConsolidatedBundle(
       unusedParameters,
       totalWorksheets,
       totalDashboards,
+      totalWorkflowSteps,
       totalLineageEdges,
     },
-    documents,
+    executiveSummary,
+    postgresTelemetry,
+    documents: enrichedDocs,
   };
 }

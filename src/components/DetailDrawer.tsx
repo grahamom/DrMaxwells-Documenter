@@ -12,12 +12,14 @@ import type {
   TableauCalculatedField,
   TableauDataSource,
   TableauParameter,
+  TableauWorkflowStep,
 } from '../shared/tableauTypes.ts';
 
 export type InspectedItem =
   | { kind: 'calculated_field'; item: TableauCalculatedField }
   | { kind: 'parameter'; item: TableauParameter }
-  | { kind: 'datasource'; item: TableauDataSource };
+  | { kind: 'datasource'; item: TableauDataSource }
+  | { kind: 'workflow_step'; item: TableauWorkflowStep };
 
 interface DetailDrawerProps {
   inspected: InspectedItem | null;
@@ -50,10 +52,14 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 ? `Calculated Field · ${inspected.item.workbookName}`
                 : inspected.kind === 'parameter'
                   ? `Parameter · ${inspected.item.workbookName}`
-                  : `Data Source · ${inspected.item.workbookName}`}
+                  : inspected.kind === 'workflow_step'
+                    ? `Prep Workflow Step · ${inspected.item.workbookName}`
+                    : `Data Source · ${inspected.item.workbookName}`}
             </p>
             <h2 className="mt-1 truncate text-lg font-semibold text-slate-900">
-              {inspected.item.caption}
+              {inspected.kind === 'workflow_step'
+                ? inspected.item.name
+                : inspected.item.caption}
             </h2>
           </div>
           <button
@@ -364,6 +370,51 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   </pre>
                 </div>
               ))}
+            </>
+          )}
+
+          {inspected.kind === 'workflow_step' && (
+            <>
+              <div className="grid grid-cols-2 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
+                <div>
+                  <span className="text-slate-500">Step Type</span>
+                  <p className="mt-0.5 font-medium text-slate-900">{inspected.item.stepType}</p>
+                </div>
+                <div>
+                  <span className="text-slate-500">Workflow File</span>
+                  <p className="mt-0.5 font-medium text-slate-900">
+                    {inspected.item.workbookName}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold text-slate-700">Transformation Summary</h3>
+                <p className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+                  {inspected.item.actionSummary}
+                </p>
+              </div>
+
+              <div className="space-y-3 border-t border-slate-200 pt-4 text-xs">
+                <div>
+                  <span className="font-semibold text-slate-700">Upstream Steps: </span>
+                  <span className="text-slate-600">
+                    {inspected.item.upstreamStepIds.join(', ') || 'None (Input node)'}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-700">Downstream Steps: </span>
+                  <span className="text-slate-600">
+                    {inspected.item.downstreamStepIds.join(', ') || 'None (Output node)'}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-700">Fields Modified: </span>
+                  <span className="text-slate-600">
+                    {inspected.item.fieldsModified.join(', ') || 'None'}
+                  </span>
+                </div>
+              </div>
             </>
           )}
         </div>

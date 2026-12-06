@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "1.0",
-  "generatedAt": "2026-12-02T17:39:57.625Z",
+  "schemaVersion": "1.1",
+  "generatedAt": "2026-12-06T10:18:49.428Z",
   "generatedBy": "Tableau Documenter CLI",
   "summary": {
     "totalFiles": 1,
@@ -14,8 +14,93 @@
     "unusedParameters": 0,
     "totalWorksheets": 3,
     "totalDashboards": 1,
+    "totalWorkflowSteps": 0,
     "totalLineageEdges": 62
   },
+  "executiveSummary": {
+    "hasPostgresTelemetry": false,
+    "narrativeBullets": [
+      "Portfolio Scope: Audited 1 Tableau file(s) (1 workbook(s)) containing 9 calculated field(s), 1 Custom SQL block(s), and 0 workflow step(s).",
+      "Most Popular Underlying Tables & Sources: Ranked #1-2 across this load are \"sales_orders#csv\" (textscan, used in 1 file), \"Custom SQL: Regional_Budget_SQL\" (snowflake, used in 1 file).",
+      "Highest Logic Complexity: \"Executive_Sales_Analytics\" ranks #1 with complexity score 49 (2 LOD expression(s), 2 table calc(s), 1 Custom SQL block(s)). Key calculations: MoM Margin Variance, Regional Revenue Share, Customer Lifetime Spend.",
+      "Cleanup Opportunity: Detected 1 calculated field(s) not referenced by any worksheet or downstream calculation, ideal candidates for deprecation during migration.",
+      "Usage & Last-Opened Telemetry (Offline Mode): File XML/JSON metadata does not store view counts. Connect Tableau Server PostgreSQL (TABLEAU_PG_URL) or import a Postgres CSV export to populate last-opened dates and most-used rankings."
+    ],
+    "tablesRankedByPopularity": [
+      {
+        "rank": 1,
+        "tableName": "sales_orders#csv",
+        "connector": "textscan",
+        "fileCount": 1,
+        "fieldCount": 11,
+        "files": [
+          "Executive_Sales_Analytics.twbx"
+        ]
+      },
+      {
+        "rank": 2,
+        "tableName": "Custom SQL: Regional_Budget_SQL",
+        "connector": "snowflake",
+        "fileCount": 1,
+        "fieldCount": 2,
+        "files": [
+          "Executive_Sales_Analytics.twbx"
+        ]
+      }
+    ],
+    "filesRankedByUsage": [
+      {
+        "fileName": "Executive_Sales_Analytics.twbx",
+        "workbookName": "Executive_Sales_Analytics",
+        "fileFormat": "twbx",
+        "complexityScore": 49,
+        "calcCount": 9,
+        "lodCount": 2,
+        "tableCalcCount": 2,
+        "customSqlCount": 1,
+        "unusedCalcCount": 1,
+        "workflowStepCount": 0,
+        "worksheetCount": 3,
+        "topComplexCalcs": [
+          "MoM Margin Variance",
+          "Regional Revenue Share",
+          "Customer Lifetime Spend"
+        ],
+        "totalViews": null,
+        "viewsLast30Days": null,
+        "uniqueViewers": null,
+        "lastOpenedAt": null,
+        "usageTier": "Offline (No Postgres Telemetry)"
+      }
+    ],
+    "filesRankedByComplexity": [
+      {
+        "fileName": "Executive_Sales_Analytics.twbx",
+        "workbookName": "Executive_Sales_Analytics",
+        "fileFormat": "twbx",
+        "complexityScore": 49,
+        "calcCount": 9,
+        "lodCount": 2,
+        "tableCalcCount": 2,
+        "customSqlCount": 1,
+        "unusedCalcCount": 1,
+        "workflowStepCount": 0,
+        "worksheetCount": 3,
+        "topComplexCalcs": [
+          "MoM Margin Variance",
+          "Regional Revenue Share",
+          "Customer Lifetime Spend"
+        ],
+        "totalViews": null,
+        "viewsLast30Days": null,
+        "uniqueViewers": null,
+        "lastOpenedAt": null,
+        "usageTier": "Offline (No Postgres Telemetry)"
+      }
+    ],
+    "singleUseOrDormantFiles": []
+  },
+  "postgresTelemetry": [],
   "documents": [
     {
       "id": "wb_cqytni",
@@ -24,7 +109,7 @@
       "workbookName": "Executive_Sales_Analytics",
       "tableauVersion": "18.1",
       "sourcePlatform": "win",
-      "parsedAt": "2026-12-02T17:39:57.623Z",
+      "parsedAt": "2026-12-06T10:18:49.426Z",
       "fileSizeBytes": 4138,
       "datasources": [
         {
@@ -945,6 +1030,7 @@
           ]
         }
       ],
+      "workflowSteps": [],
       "customSqls": [
         {
           "id": "sql_t8mm22",

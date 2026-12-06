@@ -2,14 +2,18 @@
  * @file App.tsx
  * @author Ruaidhrí Maxwell
  * @description Main interactive BI documentation workbench for Tableau workbooks
- * (.twb, .twbx), data sources (.tds, .tdsx), and CLI-generated consolidated bundles (.json).
+ * (.twb, .twbx), data sources (.tds, .tdsx), Prep workflows (.tfl, .tflx),
+ * Postgres repository usage telemetry (.csv), and CLI consolidated bundles (.json).
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
+  Database,
   Download,
   FileSpreadsheet,
   FileText,
@@ -20,6 +24,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   buildConsolidatedBundle,
@@ -32,12 +37,22 @@ import {
   dataSourcesToCsv,
   lineageToCsv,
   parametersToCsv,
+  postgresTelemetryToCsv,
+  workflowStepsToCsv,
 } from './shared/exportGenerators.ts';
+import {
+  parsePostgresTelemetryCsv,
+  TABLEAU_POSTGRES_FLOWS_SQL,
+  TABLEAU_POSTGRES_VIEWS_SQL,
+  TABLEAU_POSTGRES_WORKBOOKS_SQL,
+} from './shared/postgresSql.ts';
 import type {
   AiExplanationRequestItem,
   AiExplanationResult,
   AiProviderStatus,
   ConsolidatedReportBundle,
+  PostgresStatus,
+  PostgresUsageRecord,
   TableauCalculatedField,
   TableauDataSource,
   TableauDocument,
@@ -74,8 +89,10 @@ function downloadBlob(content: BlobPart, fileName: string, mimeType: string) {
 
 export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pgCsvInputRef = useRef<HTMLInputElement | null>(null);
 
   const [documents, setDocuments] = useState<TableauDocument[]>([]);
+  const [postgresTelemetry, setPostgresTelemetry] = useState<PostgresUsageRecord[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -96,12 +113,17 @@ export default function App() {
   const [selectedLineageNodeId, setSelectedLineageNodeId] = useState<string | null>(null);
   const [hoverPreview, setHoverPreview] = useState<HoverPreviewState | null>(null);
 
-  // Export & AI state
+  // Export, AI & Postgres state
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [pgStatus, setPgStatus] = useState<PostgresStatus | null>(null);
+  const [pgModalOpen, setPgModalOpen] = useState(false);
+  const [pgSqlTab, setPgSqlTab] = useState<'workbooks' | 'views' | 'flows'>('workbooks');
+  const [isFetchingPg, setIsFetchingPg] = useState(false);
+  const [pgCopied, setPgCopied] = useState(false);
 
   useEffect(() => {
     fetch('/api/ai/status')
@@ -112,12 +134,16 @@ export default function App() {
       .catch(() => {
         // Non-blocking: AI toggle will report server error if triggered offline
       });
-  }, []);
 
-  const bundle = useMemo(
-    () => buildConsolidatedBundle(documents, 'Tableau Documenter'),
-    [documents]
-  );
+    fetch('/api/postgres/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: PostgresStatus | null) => {
+        if (data) setPgStatus(data);
+      })
+      .catch(() => {
+        // Non-blocking in offline PWA mode
+      });
+  }, []);
 
   const scopedDocuments = useMemo(() => {
     if (selectedWorkbookId === 'all') return documents;
@@ -125,8 +151,8 @@ export default function App() {
   }, [documents, selectedWorkbookId]);
 
   const scopedBundle = useMemo(
-    () => buildConsolidatedBundle(scopedDocuments, 'Tableau Documenter'),
-    [scopedDocuments]
+    () => buildConsolidatedBundle(scopedDocuments, 'Tableau Documenter', postgresTelemetry),
+    [scopedDocuments, postgresTelemetry]
   );
 
   const allDatasourceNames = useMemo(() => {
@@ -242,17 +268,25 @@ export default function App() {
     setStatusMessage(null);
 
     const parsedDocs: TableauDocument[] = [];
+    const loadedPgRows: PostgresUsageRecord[] = [];
     const errors: string[] = [];
 
     for (const file of files) {
       const lower = file.name.toLowerCase();
       try {
-        if (lower.endsWith('.json')) {
+        if (lower.endsWith('.csv')) {
+          const text = await file.text();
+          const records = parsePostgresTelemetryCsv(text);
+          loadedPgRows.push(...records);
+        } else if (lower.endsWith('.json')) {
           const text = await file.text();
           const json = JSON.parse(text) as Partial<ConsolidatedReportBundle> &
             Partial<TableauDocument>;
           if (Array.isArray(json.documents)) {
             parsedDocs.push(...json.documents);
+            if (Array.isArray(json.postgresTelemetry) && json.postgresTelemetry.length > 0) {
+              loadedPgRows.push(...json.postgresTelemetry);
+            }
           } else if (json.id && Array.isArray(json.datasources)) {
             parsedDocs.push(json as TableauDocument);
           } else {
@@ -276,9 +310,23 @@ export default function App() {
         }
         return Array.from(map.values());
       });
-      setStatusMessage(
-        `Loaded ${parsedDocs.length} Tableau file${parsedDocs.length === 1 ? '' : 's'}.`
-      );
+    }
+
+    if (loadedPgRows.length > 0) {
+      setPostgresTelemetry(loadedPgRows);
+    }
+
+    if (parsedDocs.length > 0 || loadedPgRows.length > 0) {
+      const parts: string[] = [];
+      if (parsedDocs.length > 0) {
+        parts.push(`Loaded ${parsedDocs.length} Tableau file${parsedDocs.length === 1 ? '' : 's'}`);
+      }
+      if (loadedPgRows.length > 0) {
+        parts.push(
+          `Loaded ${loadedPgRows.length} Postgres telemetry row${loadedPgRows.length === 1 ? '' : 's'}`
+        );
+      }
+      setStatusMessage(`${parts.join(' and ')}.`);
     }
 
     if (errors.length > 0) {
@@ -286,6 +334,35 @@ export default function App() {
     }
 
     setIsParsing(false);
+  }
+
+  async function handleFetchLivePostgres() {
+    setIsFetchingPg(true);
+    setErrorBanner(null);
+    try {
+      const res = await fetch('/api/postgres/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const payload = (await res.json()) as {
+        records?: PostgresUsageRecord[];
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || `Postgres request failed with status ${res.status}.`);
+      }
+      const records = payload.records ?? [];
+      setPostgresTelemetry(records);
+      setStatusMessage(
+        `Fetched ${records.length} usage telemetry record${records.length === 1 ? '' : 's'} from Tableau PostgreSQL Repository.`
+      );
+      setPgModalOpen(false);
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    } finally {
+      setIsFetchingPg(false);
+    }
   }
 
   async function handleToggleAiExplanations() {
@@ -476,7 +553,19 @@ export default function App() {
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".twb,.twbx,.tds,.tdsx,.json"
+                accept=".twb,.twbx,.tds,.tdsx,.tfl,.tflx,.json,.csv"
+                onChange={(e) => {
+                  if (e.target.files) {
+                    void handleFiles(e.target.files);
+                    e.target.value = '';
+                  }
+                }}
+                className="hidden"
+              />
+              <input
+                ref={pgCsvInputRef}
+                type="file"
+                accept=".csv"
                 onChange={(e) => {
                   if (e.target.files) {
                     void handleFiles(e.target.files);
@@ -550,13 +639,14 @@ export default function App() {
                   )}
                 </div>
                 <h1 className="mx-auto mt-4 max-w-xl text-balance text-2xl font-bold tracking-tight text-slate-900">
-                  Drop Tableau workbooks or data sources to generate documentation
+                  Drop Tableau workbooks, data sources, or Prep workflows
                 </h1>
                 <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-600">
-                  Supports single or multi-file inspection of <code className="font-mono">.twb</code>,{' '}
+                  Supports single or batch inspection of <code className="font-mono">.twb</code>,{' '}
                   <code className="font-mono">.twbx</code>, <code className="font-mono">.tds</code>,{' '}
-                  <code className="font-mono">.tdsx</code>, and CLI-generated consolidated{' '}
-                  <code className="font-mono">.json</code> bundles. Parsing runs locally in memory.
+                  <code className="font-mono">.tdsx</code>, Prep workflows (<code className="font-mono">.tfl</code>,{' '}
+                  <code className="font-mono">.tflx</code>), Postgres usage <code className="font-mono">.csv</code> exports,
+                  and CLI <code className="font-mono">.json</code> bundles.
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -568,6 +658,14 @@ export default function App() {
                   >
                     <Upload className="h-4 w-4" />
                     Select Tableau Files
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPgModalOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Database className="h-4 w-4 text-slate-500" />
+                    Postgres Telemetry & SQL
                   </button>
                   <a
                     href="/api/test-fixture"
@@ -584,29 +682,29 @@ export default function App() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-slate-200 bg-white p-5">
                   <h2 className="text-sm font-semibold text-slate-900">
-                    01. Calculated Fields & LODs
+                    01. Offline Executive Briefing
                   </h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    Extracts formulas, resolves internal IDs to captions, flags FIXED/INCLUDE/EXCLUDE
-                    LODs and Table Calculations, and detects unused logic.
+                    Ranks underlying tables by popularity, flags complex LOD/Table Calc/SQL files,
+                    and writes a zero-AI summary on Page 1 of every export.
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white p-5">
                   <h2 className="text-sm font-semibold text-slate-900">
-                    02. Parameters & Domains
+                    02. Postgres Last-Opened Telemetry
                   </h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    Captures parameter data types, current values, allowable list members/aliases,
-                    range bounds, and downstream worksheet/dashboard usage.
+                    Query Tableau Server workgroup metadata directly or load offline CSVs to surface
+                    most-used workbooks, single-view files, and dormant dashboards.
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white p-5">
                   <h2 className="text-sm font-semibold text-slate-900">
-                    03. Data Sources & Custom SQL
+                    03. Workbooks, Data Sources & Prep Flows
                   </h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    Maps federated connections, servers, schemas, extracts, physical tables, and
-                    embedded Custom SQL blocks across workbooks.
+                    Extracts connections, Custom SQL, parameters, formulas, and Tableau Prep
+                    workflow steps (.tfl/.tflx) with full end-to-end lineage.
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white p-5">
@@ -614,7 +712,7 @@ export default function App() {
                     04. Batch CLI & Consolidated XLSX
                   </h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    Run <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">npm run doc -- ./folder</code>{' '}
+                    Run <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]">npm run doc -- ./folder --pg</code>{' '}
                     to batch files into consolidated JSON, XLSX, CSV, Markdown, and HTML.
                   </p>
                 </div>
@@ -676,6 +774,21 @@ export default function App() {
                         ? `AI Summaries On (${aiStatus?.providerLabel ?? 'Gemini'})`
                         : `AI Summaries (${aiStatus?.providerLabel ?? 'Gemini'})`}
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPgModalOpen(true)}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      postgresTelemetry.length > 0
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Database className="h-3.5 w-3.5" />
+                    {postgresTelemetry.length > 0
+                      ? `Postgres Telemetry (${postgresTelemetry.length})`
+                      : 'Postgres Telemetry'}
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -715,7 +828,7 @@ export default function App() {
                     </button>
 
                     {exportMenuOpen && (
-                      <div className="absolute right-0 z-20 mt-1.5 w-56 rounded-lg border border-slate-200 bg-white py-1.5 shadow-lg">
+                      <div className="absolute right-0 z-20 mt-1.5 w-60 rounded-lg border border-slate-200 bg-white py-1.5 shadow-lg">
                         <button
                           type="button"
                           onClick={() => {
@@ -758,6 +871,22 @@ export default function App() {
                         >
                           Data Sources & SQL (.csv)
                         </button>
+                        {scopedBundle.summary.totalWorkflowSteps > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              downloadBlob(
+                                workflowStepsToCsv(scopedBundle),
+                                'workflow-steps.csv',
+                                'text/csv;charset=utf-8'
+                              );
+                              setExportMenuOpen(false);
+                            }}
+                            className="block w-full px-4 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50"
+                          >
+                            Prep Workflow Steps (.csv)
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -772,6 +901,22 @@ export default function App() {
                         >
                           Lineage Edges (.csv)
                         </button>
+                        {postgresTelemetry.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              downloadBlob(
+                                postgresTelemetryToCsv(scopedBundle),
+                                'postgres-telemetry.csv',
+                                'text/csv;charset=utf-8'
+                              );
+                              setExportMenuOpen(false);
+                            }}
+                            className="block w-full px-4 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50"
+                          >
+                            Postgres Telemetry (.csv)
+                          </button>
+                        )}
                         <div className="my-1 border-t border-slate-100" />
                         <button
                           type="button"
@@ -823,6 +968,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setDocuments([]);
+                      setPostgresTelemetry([]);
                       setSelectedWorkbookId('all');
                       setSelectedDatasource('all');
                       setSelectedLineageNodeId(null);
@@ -864,9 +1010,10 @@ export default function App() {
                       <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900">
                         {scopedBundle.summary.totalFiles}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {scopedBundle.summary.totalWorksheets} worksheets ·{' '}
-                        {scopedBundle.summary.totalDashboards} dashboards
+                      <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                        {scopedBundle.summary.totalWorksheets} sheets ·{' '}
+                        {scopedBundle.summary.totalDashboards} dashboards ·{' '}
+                        {scopedBundle.summary.totalWorkflowSteps} prep steps
                       </p>
                     </div>
                     <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -911,11 +1058,175 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Offline Executive Briefing (Zero-AI Round-Up) */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                      <div>
+                        <h2 className="text-sm font-semibold text-slate-900">
+                          Offline Executive Briefing
+                        </h2>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Deterministic portfolio round-up · Zero AI API calls required ·{' '}
+                          {scopedBundle.executiveSummary.hasPostgresTelemetry
+                            ? 'Postgres telemetry merged'
+                            : 'Offline file metadata mode'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPgModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <Database className="h-3.5 w-3.5 text-slate-500" />
+                        {scopedBundle.executiveSummary.hasPostgresTelemetry
+                          ? 'Update Postgres Telemetry'
+                          : 'Add Last-Opened Telemetry'}
+                      </button>
+                    </div>
+
+                    <ul className="space-y-2 text-sm text-slate-700">
+                      {scopedBundle.executiveSummary.narrativeBullets.map((bullet, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 leading-relaxed">
+                          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch pt-1">
+                      {/* Tables Ranked by Popularity */}
+                      <div className="flex flex-col rounded-lg border border-slate-200">
+                        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                          <h3 className="text-xs font-semibold text-slate-900">
+                            Underlying Tables Ranked by Popularity
+                          </h3>
+                          <span className="text-xs text-slate-500 tabular-nums">
+                            {scopedBundle.executiveSummary.tablesRankedByPopularity.length} tables
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto flex-1">
+                          <table className="w-full text-left text-xs">
+                            <thead className="border-b border-slate-200 text-slate-500">
+                              <tr>
+                                <th className="px-4 py-2 font-medium">#</th>
+                                <th className="px-3 py-2 font-medium">Table / Source</th>
+                                <th className="px-3 py-2 font-medium">Connector</th>
+                                <th className="px-3 py-2 text-right font-medium">Files</th>
+                                <th className="px-4 py-2 text-right font-medium">Fields</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {scopedBundle.executiveSummary.tablesRankedByPopularity.length === 0 ? (
+                                <tr>
+                                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                                    No physical tables declared (inspect Custom SQL queries).
+                                  </td>
+                                </tr>
+                              ) : (
+                                scopedBundle.executiveSummary.tablesRankedByPopularity
+                                  .slice(0, 8)
+                                  .map((tbl) => (
+                                    <tr key={tbl.tableName} className="hover:bg-slate-50">
+                                      <td className="px-4 py-2 font-mono tabular-nums text-slate-500">
+                                        {tbl.rank}
+                                      </td>
+                                      <td className="px-3 py-2">
+                                        <p className="font-medium text-slate-900">{tbl.tableName}</p>
+                                        <p className="truncate max-w-[220px] text-[11px] text-slate-500">
+                                          {tbl.files.join(', ')}
+                                        </p>
+                                      </td>
+                                      <td className="px-3 py-2 font-mono text-slate-600">
+                                        {tbl.connector}
+                                      </td>
+                                      <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">
+                                        {tbl.fileCount}
+                                      </td>
+                                      <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-700">
+                                        {tbl.fieldCount}
+                                      </td>
+                                    </tr>
+                                  ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      {/* Usage & Calculation Complexity Rankings */}
+                      <div className="flex flex-col rounded-lg border border-slate-200">
+                        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                          <h3 className="text-xs font-semibold text-slate-900">
+                            Usage & Calculation Complexity Rankings
+                          </h3>
+                          <span className="text-xs text-slate-500 tabular-nums">
+                            Top {Math.min(8, scopedBundle.executiveSummary.filesRankedByComplexity.length)}
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto flex-1">
+                          <table className="w-full text-left text-xs">
+                            <thead className="border-b border-slate-200 text-slate-500">
+                              <tr>
+                                <th className="px-4 py-2 font-medium">File</th>
+                                <th className="px-3 py-2 font-medium">Usage / Last Opened</th>
+                                <th className="px-3 py-2 text-right font-medium">Views</th>
+                                <th className="px-4 py-2 text-right font-medium">Complexity</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {scopedBundle.executiveSummary.filesRankedByComplexity
+                                .slice(0, 8)
+                                .map((f) => (
+                                  <tr key={f.fileName} className="hover:bg-slate-50">
+                                    <td className="px-4 py-2">
+                                      <p className="font-medium text-slate-900">{f.workbookName}</p>
+                                      <p className="text-[11px] text-slate-500 tabular-nums">
+                                        {f.calcCount} calcs · {f.lodCount} LOD · {f.tableCalcCount} TC ·{' '}
+                                        {f.customSqlCount} SQL
+                                      </p>
+                                    </td>
+                                    <td className="px-3 py-2 text-slate-600">
+                                      <p>{f.usageTier}</p>
+                                      <p className="font-mono text-[11px] tabular-nums text-slate-500">
+                                        {f.lastOpenedAt ? f.lastOpenedAt.slice(0, 10) : 'Offline'}
+                                      </p>
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-800">
+                                      {f.totalViews !== null ? f.totalViews : '-'}
+                                    </td>
+                                    <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                                      {f.complexityScore}
+                                    </td>
+                                  </tr>
+                                ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+
+                    {scopedBundle.executiveSummary.singleUseOrDormantFiles.length > 0 && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+                        <h3 className="text-xs font-semibold text-amber-950">
+                          Single-Use & Dormant Files Watchlist (0 or 1 Recorded View)
+                        </h3>
+                        <p className="mt-1 text-xs text-amber-900">
+                          {scopedBundle.executiveSummary.singleUseOrDormantFiles
+                            .map(
+                              (f) =>
+                                `${f.workbookName} (${f.totalViews ?? 0} view${f.totalViews === 1 ? '' : 's'}, last opened: ${f.lastOpenedAt ? f.lastOpenedAt.slice(0, 10) : 'Never'})`
+                            )
+                            .join(' · ')}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Loaded Files Inventory Table */}
                   <div className="rounded-lg border border-slate-200 bg-white">
                     <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                       <h2 className="text-sm font-semibold text-slate-900">
-                        Workbook & Data Source Inventory
+                        Workbook, Data Source & Workflow Inventory
                       </h2>
                       <span className="text-xs text-slate-500 tabular-nums">
                         {scopedDocuments.length} file{scopedDocuments.length === 1 ? '' : 's'}
@@ -927,11 +1238,12 @@ export default function App() {
                           <tr>
                             <th className="px-5 py-2.5 font-medium">File Name</th>
                             <th className="px-4 py-2.5 font-medium">Format</th>
-                            <th className="px-4 py-2.5 font-medium">Tableau Version</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Data Sources</th>
+                            <th className="px-4 py-2.5 font-medium">Version</th>
+                            <th className="px-4 py-2.5 text-right font-medium">Sources</th>
                             <th className="px-4 py-2.5 text-right font-medium">Calcs</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Params</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Sheets</th>
+                            <th className="px-4 py-2.5 text-right font-medium">Sheets / Steps</th>
+                            <th className="px-4 py-2.5 text-right font-medium">Views</th>
+                            <th className="px-4 py-2.5 font-medium">Last Opened</th>
                             <th className="px-5 py-2.5 text-right font-medium">Actions</th>
                           </tr>
                         </thead>
@@ -955,21 +1267,30 @@ export default function App() {
                                 {doc.calculatedFields.length}
                               </td>
                               <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-800">
-                                {doc.parameters.length}
+                                {doc.workflowSteps.length > 0
+                                  ? `${doc.workflowSteps.length} steps`
+                                  : doc.worksheets.length}
                               </td>
                               <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-800">
-                                {doc.worksheets.length}
+                                {doc.postgresUsage ? doc.postgresUsage.totalViews : '-'}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-600">
+                                {doc.postgresUsage?.lastOpenedAt
+                                  ? doc.postgresUsage.lastOpenedAt.slice(0, 10)
+                                  : 'Offline'}
                               </td>
                               <td className="px-5 py-3 text-right">
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setSelectedWorkbookId(doc.id);
-                                    setActiveTab('calculated');
+                                    setActiveTab(
+                                      doc.calculatedFields.length > 0 ? 'calculated' : 'lineage'
+                                    );
                                   }}
                                   className="text-xs font-medium text-blue-600 hover:underline"
                                 >
-                                  Inspect Fields
+                                  {doc.calculatedFields.length > 0 ? 'Inspect Fields' : 'View Lineage'}
                                 </button>
                               </td>
                             </tr>
@@ -978,6 +1299,63 @@ export default function App() {
                       </table>
                     </div>
                   </div>
+
+                  {/* Tableau Prep Workflow Steps Table (shown when .tfl/.tflx flows are loaded) */}
+                  {scopedBundle.summary.totalWorkflowSteps > 0 && (
+                    <div className="rounded-lg border border-slate-200 bg-white">
+                      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                        <h2 className="text-sm font-semibold text-slate-900">
+                          Tableau Prep Workflow Steps
+                        </h2>
+                        <span className="text-xs text-slate-500 tabular-nums">
+                          {scopedBundle.summary.totalWorkflowSteps} steps
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                          <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
+                            <tr>
+                              <th className="px-5 py-2.5 font-medium">Step Name</th>
+                              <th className="px-4 py-2.5 font-medium">Workflow</th>
+                              <th className="px-4 py-2.5 font-medium">Type</th>
+                              <th className="px-4 py-2.5 font-medium">Upstream / Downstream</th>
+                              <th className="px-5 py-2.5 font-medium">Transformation Summary</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {scopedDocuments.flatMap((doc) =>
+                              doc.workflowSteps.map((step) => (
+                                <tr
+                                  key={step.id}
+                                  onClick={() =>
+                                    setInspectedItem({ kind: 'workflow_step', item: step })
+                                  }
+                                  className="cursor-pointer hover:bg-slate-50"
+                                >
+                                  <td className="px-5 py-3 font-medium text-slate-900">
+                                    {step.name}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {step.workbookName}
+                                  </td>
+                                  <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                                    {step.stepType}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    In: {step.upstreamStepIds.join(', ') || 'Source'} · Out:{' '}
+                                    {step.downstreamStepIds.join(', ') || 'Output'}
+                                  </td>
+                                  <td className="px-5 py-3 text-xs text-slate-700">
+                                    {step.actionSummary}
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1441,6 +1819,162 @@ export default function App() {
           setActiveTab('lineage');
         }}
       />
+
+      {/* Tableau Server PostgreSQL Repository Telemetry & SQL Modal */}
+      {pgModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 no-print">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Tableau Server PostgreSQL Telemetry & Repository SQL
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Query Tableau Server&apos;s read-only workgroup database or upload an exported CSV
+                  for offline / air-gapped last-opened analytics.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPgModalOpen(false)}
+                aria-label="Close Postgres modal"
+                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <div className="text-xs">
+                  <p className="font-medium text-slate-900">
+                    Server Connection:{' '}
+                    {pgStatus?.configured
+                      ? `Configured (${pgStatus.hostLabel})`
+                      : 'Not configured (set TABLEAU_PG_URL in .env for live queries)'}
+                  </p>
+                  <p className="mt-0.5 text-slate-500">
+                    Loaded telemetry rows:{' '}
+                    <span className="font-mono tabular-nums text-slate-800">
+                      {postgresTelemetry.length}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {pgStatus?.configured && (
+                    <button
+                      type="button"
+                      disabled={isFetchingPg}
+                      onClick={() => void handleFetchLivePostgres()}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {isFetchingPg ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Database className="h-3.5 w-3.5" />
+                      )}
+                      Fetch Live Telemetry
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => pgCsvInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Import Postgres CSV
+                  </button>
+
+                  {postgresTelemetry.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPostgresTelemetry([])}
+                      className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-red-600"
+                    >
+                      Clear Telemetry
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
+                    {(
+                      [
+                        { id: 'workbooks', label: 'Workbooks Last Opened' },
+                        { id: 'views', label: 'Dashboards / Views' },
+                        { id: 'flows', label: 'Prep Workflows' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setPgSqlTab(t.id)}
+                        className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                          pgSqlTab === t.id
+                            ? 'bg-white text-slate-900 shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sqlText =
+                        pgSqlTab === 'workbooks'
+                          ? TABLEAU_POSTGRES_WORKBOOKS_SQL
+                          : pgSqlTab === 'views'
+                            ? TABLEAU_POSTGRES_VIEWS_SQL
+                            : TABLEAU_POSTGRES_FLOWS_SQL;
+                      navigator.clipboard.writeText(sqlText);
+                      setPgCopied(true);
+                      setTimeout(() => setPgCopied(false), 1500);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {pgCopied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        Copied SQL
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy SQL
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <pre className="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100">
+                  {pgSqlTab === 'workbooks'
+                    ? TABLEAU_POSTGRES_WORKBOOKS_SQL
+                    : pgSqlTab === 'views'
+                      ? TABLEAU_POSTGRES_VIEWS_SQL
+                      : TABLEAU_POSTGRES_FLOWS_SQL}
+                </pre>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-3">
+              <button
+                type="button"
+                onClick={() => setPgModalOpen(false)}
+                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Print-Only Consolidated PDF View */}
       <PrintReport bundle={scopedBundle} />

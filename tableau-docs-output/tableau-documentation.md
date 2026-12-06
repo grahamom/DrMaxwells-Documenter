@@ -1,12 +1,33 @@
 # Tableau Consolidated Documentation Report
 
-Generated: 2026-12-02T17:39:57.625Z
+Author: Ruaidhrí Maxwell | Generated: 2026-12-06T10:18:49.428Z
 
-## Portfolio Summary
+## Offline Executive Round-Up
+
+- Portfolio Scope: Audited 1 Tableau file(s) (1 workbook(s)) containing 9 calculated field(s), 1 Custom SQL block(s), and 0 workflow step(s).
+- Most Popular Underlying Tables & Sources: Ranked #1-2 across this load are "sales_orders#csv" (textscan, used in 1 file), "Custom SQL: Regional_Budget_SQL" (snowflake, used in 1 file).
+- Highest Logic Complexity: "Executive_Sales_Analytics" ranks #1 with complexity score 49 (2 LOD expression(s), 2 table calc(s), 1 Custom SQL block(s)). Key calculations: MoM Margin Variance, Regional Revenue Share, Customer Lifetime Spend.
+- Cleanup Opportunity: Detected 1 calculated field(s) not referenced by any worksheet or downstream calculation, ideal candidates for deprecation during migration.
+- Usage & Last-Opened Telemetry (Offline Mode): File XML/JSON metadata does not store view counts. Connect Tableau Server PostgreSQL (TABLEAU_PG_URL) or import a Postgres CSV export to populate last-opened dates and most-used rankings.
+
+### Tables & Data Sources Ranked by Popularity
+
+| Rank | Table / Source | Connector | Files | Fields | Used In |
+| ---: | --- | --- | ---: | ---: | --- |
+| 1 | sales_orders#csv | textscan | 1 | 11 | Executive_Sales_Analytics.twbx |
+| 2 | Custom SQL: Regional_Budget_SQL | snowflake | 1 | 2 | Executive_Sales_Analytics.twbx |
+
+### Files Ranked by Usage & Complexity
+
+| File | Format | Usage Tier | Total Views | Last Opened | Complexity | Calcs | LODs | Custom SQL |
+| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Executive_Sales_Analytics | TWBX | Offline (No Postgres Telemetry) | Offline | Offline / Never | 49 | 9 | 2 | 1 |
+
+## Portfolio Totals
 
 | Metric | Count |
 | --- | ---: |
-| Workbooks / Data Source Files | 1 |
+| Workbooks / Data Sources / Workflows | 1 |
 | Data Sources | 2 |
 | Custom SQL Queries | 1 |
 | Raw Fields | 13 |
@@ -15,12 +36,13 @@ Generated: 2026-12-02T17:39:57.625Z
 | Parameters | 3 |
 | Worksheets | 3 |
 | Dashboards | 1 |
+| Prep Workflow Steps | 0 |
 
 ---
 
 ## Executive_Sales_Analytics (`Executive_Sales_Analytics.twbx`)
 
-Format: `TWBX` | Tableau Version: `18.1` | Worksheets: 3 | Dashboards: 1
+Format: `TWBX` | Version: `18.1` | Worksheets: 3 | Dashboards: 1 | Workflow Steps: 0
 
 ### Data Sources
 
@@ -31,7 +53,7 @@ Format: `TWBX` | Tableau Version: `18.1` | Worksheets: 3 | Dashboards: 1
 
 ### Custom SQL
 
-#### Regional Budget Targets (Custom SQL) — Regional_Budget_SQL
+#### Regional Budget Targets (Custom SQL): Regional_Budget_SQL
 ```sql
 SELECT
   b.region,
@@ -55,7 +77,7 @@ GROUP BY 1, 2, 3
 ### Calculated Fields
 
 #### Profit Margin % (Retail Orders (Embedded CSV))
-- **Type**: real · **Role**: measure · **Status**: Used in 2 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 2 worksheet(s)/step(s)
 - **Tableau Comment**: Aggregated net profit divided by gross sales with zero-division protection.
 
 ```sql
@@ -63,7 +85,7 @@ SUM([Profit]) / NULLIF(SUM([Sales]), 0)
 ```
 
 #### Selected KPI Value (Retail Orders (Embedded CSV))
-- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)/step(s)
 
 ```sql
 CASE [Parameters].[Metric Selector]
@@ -75,14 +97,14 @@ END
 ```
 
 #### Meets Margin Target (Retail Orders (Embedded CSV))
-- **Type**: string · **Role**: dimension · **Status**: Used in 2 worksheet(s)
+- **Type**: string · **Role**: dimension · **Status**: Used in 2 worksheet(s)/step(s)
 
 ```sql
 IF [Profit Margin %] >= [Parameters].[Target Profit Margin] THEN "Above Target" ELSE "Below Target" END
 ```
 
 #### Regional Revenue Share (Retail Orders (Embedded CSV))
-- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)/step(s)
 - **LOD**: FIXED
 
 ```sql
@@ -90,7 +112,7 @@ SUM([Sales]) / SUM({FIXED : SUM([Sales])})
 ```
 
 #### Customer Lifetime Spend (Retail Orders (Embedded CSV))
-- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)/step(s)
 - **LOD**: FIXED
 
 ```sql
@@ -98,7 +120,7 @@ SUM([Sales]) / SUM({FIXED : SUM([Sales])})
 ```
 
 #### Running Profit Total (Retail Orders (Embedded CSV))
-- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)/step(s)
 - **Table Calculation**: Yes
 
 ```sql
@@ -106,7 +128,7 @@ RUNNING_SUM(SUM([Profit]))
 ```
 
 #### MoM Margin Variance (Retail Orders (Embedded CSV))
-- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)/step(s)
 - **Table Calculation**: Yes
 
 ```sql
@@ -121,7 +143,7 @@ IF [Discount] > 0.2 THEN "Heavy" ELSE "Standard" END
 ```
 
 #### Budget Attainment % (Regional Budget Targets (Custom SQL))
-- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)
+- **Type**: real · **Role**: measure · **Status**: Used in 1 worksheet(s)/step(s)
 
 ```sql
 SUM([federated.orders_embedded].[Sales]) / NULLIF(SUM([Target Revenue]), 0)

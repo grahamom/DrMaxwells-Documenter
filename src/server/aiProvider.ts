@@ -137,7 +137,7 @@ async function explainWithGemini(
     apiKey,
     httpOptions: {
       headers: {
-        'User-Agent': 'aistudio-build',
+        'User-Agent': 'tableau-documenter',
       },
     },
   });

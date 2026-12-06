@@ -1,4 +1,4 @@
-Workbook / File,Data Source,Caption,Internal Name,Data Type,Role,Default Aggregation,Readable Formula,Raw Formula,LOD Expression,Table Calculation,Folder,Hidden,Referenced Fields,Referenced Parameters,Used In Worksheets,Used In Dashboards,Usage Count,Status,Comment,AI Summary
+Workbook / File,Data Source,Caption,Internal Name,Data Type,Role,Default Aggregation,Readable Formula,Raw Formula,LOD Expression,Table Calculation,Folder,Hidden,Referenced Fields,Referenced Parameters,Used In Worksheets / Steps,Used In Dashboards,Usage Count,Status,Comment,AI Summary
 Executive_Sales_Analytics,Retail Orders (Embedded CSV),Profit Margin %,[Calculation_1001],real,measure,Default,"SUM([Profit]) / NULLIF(SUM([Sales]), 0)","SUM([profit]) / NULLIF(SUM([sales]), 0)",No,No,,No,Profit; Sales,,Performance Summary Table; Margin & Cumulative Profit Trend,Executive Commercial Performance,2,Active,Aggregated net profit divided by gross sales with zero-division protection.,
 Executive_Sales_Analytics,Retail Orders (Embedded CSV),Selected KPI Value,[Calculation_1002],real,measure,Default,"CASE [Parameters].[Metric Selector]
 WHEN ""Sales"" THEN SUM([Sales])

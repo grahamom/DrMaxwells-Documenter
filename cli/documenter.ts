@@ -2,11 +2,12 @@
  * @file documenter.ts
  * @author Ruaidhrí Maxwell
  * @description Zero-browser Node.js batch CLI for Tableau Documenter.
- * Scans single or multiple .twb, .twbx, .tds, and .tdsx files (or directories)
- * and emits a single consolidated output in JSON, XLSX, CSV, Markdown, and HTML.
+ * Scans single or multiple .twb, .twbx, .tds, .tdsx, .tfl, and .tflx files (or directories),
+ * optionally enriches with Tableau Server PostgreSQL usage telemetry (live via TABLEAU_PG_URL
+ * or offline via --pg-csv), and emits consolidated JSON, XLSX, CSV, Markdown, and HTML outputs.
  *
  * Usage:
- *   npm run doc -- <file-or-dir> [more-paths...] --out ./tableau-docs-output [--formats json,xlsx,csv,md,html] [--ai]
+ *   npm run doc -- <file-or-dir> [more-paths...] --out ./tableau-docs-output [--formats json,xlsx,csv,md,html] [--pg] [--pg-csv ./usage.csv] [--ai]
  */
 
 import 'dotenv/config';
@@ -20,21 +21,34 @@ import {
   dataSourcesToCsv,
   lineageToCsv,
   parametersToCsv,
+  postgresTelemetryToCsv,
+  workflowStepsToCsv,
 } from '../src/shared/exportGenerators.ts';
 import { buildConsolidatedXlsxBuffer } from '../src/shared/xlsxBuilder.ts';
 import { explainTableauItems, getAiProviderStatus } from '../src/server/aiProvider.ts';
+import { fetchTableauPostgresTelemetry } from '../src/server/postgresRepository.ts';
+import {
+  parsePostgresTelemetryCsv,
+  TABLEAU_POSTGRES_FLOWS_SQL,
+  TABLEAU_POSTGRES_VIEWS_SQL,
+  TABLEAU_POSTGRES_WORKBOOKS_SQL,
+} from '../src/shared/postgresSql.ts';
 import type {
   AiExplanationRequestItem,
+  PostgresUsageRecord,
   TableauDocument,
 } from '../src/shared/tableauTypes.ts';
 
-const SUPPORTED_EXTENSIONS = new Set(['.twb', '.twbx', '.tds', '.tdsx']);
+const SUPPORTED_EXTENSIONS = new Set(['.twb', '.twbx', '.tds', '.tdsx', '.tfl', '.tflx']);
 
 interface CliArgs {
   inputs: string[];
   outDir: string;
   formats: Set<string>;
   useAi: boolean;
+  usePg: boolean;
+  pgCsvPath: string;
+  printSql: boolean;
   showHelp: boolean;
 }
 
@@ -43,6 +57,9 @@ function parseArgs(argv: string[]): CliArgs {
   let outDir = './tableau-docs-output';
   let formatsRaw = 'json,xlsx,csv,md,html';
   let useAi = false;
+  let usePg = false;
+  let pgCsvPath = '';
+  let printSql = false;
   let showHelp = false;
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -51,6 +68,15 @@ function parseArgs(argv: string[]): CliArgs {
       showHelp = true;
     } else if (arg === '--ai') {
       useAi = true;
+    } else if (arg === '--pg') {
+      usePg = true;
+    } else if (arg === '--print-sql') {
+      printSql = true;
+    } else if (arg === '--pg-csv') {
+      pgCsvPath = argv[i + 1] ?? '';
+      i += 1;
+    } else if (arg.startsWith('--pg-csv=')) {
+      pgCsvPath = arg.slice('--pg-csv='.length);
     } else if (arg === '--out' || arg === '-o') {
       outDir = argv[i + 1] ?? outDir;
       i += 1;
@@ -73,7 +99,7 @@ function parseArgs(argv: string[]): CliArgs {
       .filter(Boolean)
   );
 
-  return { inputs, outDir, formats, useAi, showHelp };
+  return { inputs, outDir, formats, useAi, usePg, pgCsvPath, printSql, showHelp };
 }
 
 async function collectTableauFiles(targetPath: string, collected: string[]): Promise<void> {
@@ -103,9 +129,15 @@ Tableau Documenter CLI (by Ruaidhrí Maxwell)
 Usage:
   npm run doc -- <path1> [path2...] [options]
 
+Supported Files:
+  .twb, .twbx (Workbooks), .tds, .tdsx (Data Sources), .tfl, .tflx (Prep Workflows)
+
 Options:
   -o, --out <dir>         Output directory (default: ./tableau-docs-output)
   -f, --formats <list>    Comma-separated formats: json,xlsx,csv,md,html (default: all)
+  --pg                    Query Tableau Server PostgreSQL Repository (TABLEAU_PG_URL in .env)
+  --pg-csv <file>         Load offline Postgres usage CSV export alongside Tableau files
+  --print-sql             Print Tableau Server workgroup SQL queries and exit
   --ai                    Generate plain-English summaries for undocumented formulas & SQL
   -h, --help              Show this help message
 `);
@@ -113,6 +145,17 @@ Options:
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+
+  if (args.printSql) {
+    console.log('=== 1. WORKBOOKS LAST OPENED & USAGE ===\n');
+    console.log(TABLEAU_POSTGRES_WORKBOOKS_SQL);
+    console.log('\n=== 2. GRANULAR VIEWS / DASHBOARDS LAST OPENED ===\n');
+    console.log(TABLEAU_POSTGRES_VIEWS_SQL);
+    console.log('\n=== 3. TABLEAU PREP FLOW RUNS ===\n');
+    console.log(TABLEAU_POSTGRES_FLOWS_SQL);
+    process.exit(0);
+  }
+
   if (args.showHelp || args.inputs.length === 0) {
     printUsage();
     process.exit(args.showHelp ? 0 : 1);
@@ -129,7 +172,9 @@ async function main() {
 
   const uniqueFiles = Array.from(new Set(filePaths)).sort();
   if (uniqueFiles.length === 0) {
-    console.error('No .twb, .twbx, .tds, or .tdsx files found in the specified paths.');
+    console.error(
+      'No .twb, .twbx, .tds, .tdsx, .tfl, or .tflx files found in the specified paths.'
+    );
     process.exit(1);
   }
 
@@ -142,8 +187,12 @@ async function main() {
     try {
       const parsed = await parseTableauFile(fileName, new Uint8Array(buffer));
       docs.push(parsed);
+      const extraInfo =
+        parsed.workflowSteps.length > 0
+          ? `${parsed.workflowSteps.length} prep steps`
+          : `${parsed.parameters.length} params`;
       console.log(
-        `  ✓ ${fileName} (${parsed.calculatedFields.length} calcs, ${parsed.parameters.length} params, ${parsed.datasources.length} data sources)`
+        `  ✓ ${fileName} (${parsed.calculatedFields.length} calcs, ${extraInfo}, ${parsed.datasources.length} data sources)`
       );
     } catch (err) {
       console.error(`  ✗ Failed to parse ${fileName}: ${(err as Error).message}`);
@@ -153,6 +202,26 @@ async function main() {
   if (docs.length === 0) {
     console.error('All files failed to parse. No output generated.');
     process.exit(1);
+  }
+
+  let postgresTelemetry: PostgresUsageRecord[] = [];
+  if (args.pgCsvPath) {
+    try {
+      const csvRaw = await fs.readFile(path.resolve(args.pgCsvPath), 'utf-8');
+      postgresTelemetry = parsePostgresTelemetryCsv(csvRaw);
+      console.log(`Loaded ${postgresTelemetry.length} Postgres telemetry row(s) from CSV.`);
+    } catch (err) {
+      console.warn(`Postgres CSV skipped: ${(err as Error).message}`);
+    }
+  } else if (args.usePg) {
+    try {
+      postgresTelemetry = await fetchTableauPostgresTelemetry();
+      console.log(
+        `Fetched ${postgresTelemetry.length} live record(s) from Tableau PostgreSQL Repository.`
+      );
+    } catch (err) {
+      console.warn(`Live Postgres fetch failed: ${(err as Error).message}`);
+    }
   }
 
   if (args.useAi) {
@@ -207,7 +276,7 @@ async function main() {
     }
   }
 
-  const bundle = buildConsolidatedBundle(docs, 'Tableau Documenter CLI');
+  const bundle = buildConsolidatedBundle(docs, 'Tableau Documenter CLI', postgresTelemetry);
   const outRoot = path.resolve(args.outDir);
   await fs.mkdir(outRoot, { recursive: true });
 
@@ -245,6 +314,20 @@ async function main() {
       lineageToCsv(bundle),
       'utf-8'
     );
+    if (bundle.summary.totalWorkflowSteps > 0) {
+      await fs.writeFile(
+        path.join(outRoot, 'workflow-steps.csv'),
+        workflowStepsToCsv(bundle),
+        'utf-8'
+      );
+    }
+    if (bundle.postgresTelemetry.length > 0) {
+      await fs.writeFile(
+        path.join(outRoot, 'postgres-telemetry.csv'),
+        postgresTelemetryToCsv(bundle),
+        'utf-8'
+      );
+    }
     console.log(`Written: CSV exports in ${outRoot}`);
   }
 
@@ -260,6 +343,10 @@ async function main() {
     console.log(`Written: ${htmlPath}`);
   }
 
+  console.log('\nOffline Executive Round-Up:');
+  for (const bullet of bundle.executiveSummary.narrativeBullets) {
+    console.log(`  * ${bullet}`);
+  }
   console.log('\nBatch documentation complete.');
 }
 

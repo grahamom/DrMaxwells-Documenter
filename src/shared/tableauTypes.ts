@@ -2,10 +2,11 @@
  * @file tableauTypes.ts
  * @author Ruaidhrí Maxwell
  * @description Shared TypeScript domain types for parsed Tableau workbooks (.twb/.twbx),
- * standalone data sources (.tds/.tdsx), lineage graphs, consolidated bundles, and AI explanations.
+ * standalone data sources (.tds/.tdsx), Tableau Prep workflows (.tfl/.tflx),
+ * Tableau Server PostgreSQL usage telemetry, offline executive summaries, and lineage graphs.
  */
 
-export type TableauFileFormat = 'twb' | 'twbx' | 'tds' | 'tdsx';
+export type TableauFileFormat = 'twb' | 'twbx' | 'tds' | 'tdsx' | 'tfl' | 'tflx';
 
 export type LineageNodeType =
   | 'connection'
@@ -13,6 +14,7 @@ export type LineageNodeType =
   | 'raw_field'
   | 'parameter'
   | 'calculated_field'
+  | 'flow_step'
   | 'worksheet'
   | 'dashboard';
 
@@ -169,6 +171,31 @@ export interface TableauDashboard {
   parametersUsed: string[];
 }
 
+export interface TableauWorkflowStep {
+  id: string;
+  workbookId: string;
+  workbookName: string;
+  name: string;
+  stepType: string;
+  actionSummary: string;
+  upstreamStepIds: string[];
+  downstreamStepIds: string[];
+  fieldsModified: string[];
+}
+
+export interface PostgresUsageRecord {
+  workbookName: string;
+  viewName?: string;
+  projectName?: string;
+  ownerName?: string;
+  lastOpenedAt: string | null;
+  lastPublishedAt?: string | null;
+  totalViews: number;
+  viewsLast30Days?: number;
+  uniqueViewers?: number;
+  sourceType: 'workbook' | 'view' | 'flow';
+}
+
 export interface LineageNode {
   id: string;
   workbookId: string;
@@ -185,7 +212,7 @@ export interface LineageEdge {
   workbookName: string;
   sourceId: string;
   targetId: string;
-  relationship: 'contains' | 'feeds_calc' | 'parameter_input' | 'visualizes' | 'embeds';
+  relationship: 'contains' | 'feeds_calc' | 'parameter_input' | 'visualizes' | 'embeds' | 'transforms';
 }
 
 export interface TableauDocument {
@@ -203,9 +230,51 @@ export interface TableauDocument {
   parameters: TableauParameter[];
   worksheets: TableauWorksheet[];
   dashboards: TableauDashboard[];
+  workflowSteps: TableauWorkflowStep[];
   customSqls: CustomSqlBlock[];
   lineageNodes: LineageNode[];
   lineageEdges: LineageEdge[];
+  postgresUsage?: PostgresUsageRecord;
+}
+
+export interface PopularTableRank {
+  rank: number;
+  tableName: string;
+  connector: string;
+  fileCount: number;
+  fieldCount: number;
+  files: string[];
+}
+
+export interface FileUsageComplexityRank {
+  fileName: string;
+  workbookName: string;
+  fileFormat: TableauFileFormat;
+  complexityScore: number;
+  calcCount: number;
+  lodCount: number;
+  tableCalcCount: number;
+  customSqlCount: number;
+  unusedCalcCount: number;
+  workflowStepCount: number;
+  worksheetCount: number;
+  topComplexCalcs: string[];
+  totalViews: number | null;
+  viewsLast30Days: number | null;
+  uniqueViewers: number | null;
+  lastOpenedAt: string | null;
+  usageTier: string;
+  projectName?: string;
+  ownerName?: string;
+}
+
+export interface OfflineExecutiveSummary {
+  hasPostgresTelemetry: boolean;
+  narrativeBullets: string[];
+  tablesRankedByPopularity: PopularTableRank[];
+  filesRankedByUsage: FileUsageComplexityRank[];
+  filesRankedByComplexity: FileUsageComplexityRank[];
+  singleUseOrDormantFiles: FileUsageComplexityRank[];
 }
 
 export interface ConsolidatedSummary {
@@ -220,14 +289,17 @@ export interface ConsolidatedSummary {
   unusedParameters: number;
   totalWorksheets: number;
   totalDashboards: number;
+  totalWorkflowSteps: number;
   totalLineageEdges: number;
 }
 
 export interface ConsolidatedReportBundle {
-  schemaVersion: '1.0';
+  schemaVersion: '1.1';
   generatedAt: string;
   generatedBy: string;
   summary: ConsolidatedSummary;
+  executiveSummary: OfflineExecutiveSummary;
+  postgresTelemetry: PostgresUsageRecord[];
   documents: TableauDocument[];
 }
 
@@ -252,4 +324,9 @@ export interface AiProviderStatus {
   provider: AiProviderId;
   providerLabel: string;
   model: string;
+}
+
+export interface PostgresStatus {
+  configured: boolean;
+  hostLabel?: string;
 }

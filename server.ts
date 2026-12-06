@@ -13,6 +13,15 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { explainTableauItems, getAiProviderStatus } from './src/server/aiProvider.ts';
+import {
+  fetchTableauPostgresTelemetry,
+  getPostgresStatus,
+} from './src/server/postgresRepository.ts';
+import {
+  TABLEAU_POSTGRES_FLOWS_SQL,
+  TABLEAU_POSTGRES_VIEWS_SQL,
+  TABLEAU_POSTGRES_WORKBOOKS_SQL,
+} from './src/shared/postgresSql.ts';
 import { buildConsolidatedXlsxBuffer } from './src/shared/xlsxBuilder.ts';
 import type {
   AiExplanationRequestItem,
@@ -33,6 +42,41 @@ async function startServer() {
   // Health & active AI provider status (never leaks API secrets)
   app.get('/api/ai/status', (_req, res) => {
     res.json(getAiProviderStatus());
+  });
+
+  // Read-only Tableau Server PostgreSQL Repository status (never leaks credentials)
+  app.get('/api/postgres/status', (_req, res) => {
+    res.json(getPostgresStatus());
+  });
+
+  // Ready-to-run workgroup SQL queries for consultants in air-gapped environments
+  app.get('/api/postgres/sql', (_req, res) => {
+    res.json({
+      workbooksSql: TABLEAU_POSTGRES_WORKBOOKS_SQL,
+      viewsSql: TABLEAU_POSTGRES_VIEWS_SQL,
+      flowsSql: TABLEAU_POSTGRES_FLOWS_SQL,
+    });
+  });
+
+  // Fetch read-only workbook & Prep flow last-opened telemetry from TABLEAU_PG_URL
+  app.post('/api/postgres/fetch', async (req, res) => {
+    try {
+      const body = req.body as { workbookNames?: unknown } | undefined;
+      let workbookNamesFilter: string[] | undefined;
+      if (body && Array.isArray(body.workbookNames)) {
+        workbookNamesFilter = body.workbookNames
+          .filter((item): item is string => typeof item === 'string')
+          .map((s) => s.trim().slice(0, 200))
+          .filter(Boolean)
+          .slice(0, 500);
+      }
+      const records = await fetchTableauPostgresTelemetry(workbookNamesFilter);
+      res.json({ records });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to query Tableau PostgreSQL repository.';
+      res.status(502).json({ error: message });
+    }
   });
 
   // Downloadable test .twbx fixture containing embedded CSV data, Custom SQL, tables, and graphs
